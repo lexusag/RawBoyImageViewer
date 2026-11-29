@@ -333,6 +333,16 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
             missingIds.chunked(400).forEach { chunk ->
                 photoDao.markOrphaned(chunk, now)
             }
+            // Photos we binned whose file is no longer in _bin (folder or files deleted by hand) are gone.
+            val binNames = saf.listBinNames()
+            if (binNames != null) {
+                existingRows
+                    .filter { it.inBin && it.orphanedAt == null && it.id !in matchedIds }
+                    .filter { it.relPath.substringAfterLast('/').lowercase() !in binNames }
+                    .map { it.id }
+                    .chunked(400)
+                    .forEach { photoDao.markOrphaned(it, now) }
+            }
             photoDao.purgeOldOrphans(now - 30L * 86_400_000L)
 
             // Seed ratings from existing XMP sidecars on first open of this folder
@@ -603,6 +613,10 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
         }
         viewModelScope.launch(Dispatchers.IO) {
             val moved = saf.moveToBin(rejects.map { it.docId })
+            if (moved.isEmpty()) {
+                showStatus("Could not move rejects to _bin")
+                return@launch
+            }
             for (p in rejects) {
                 val newId = moved[p.docId] ?: continue
                 photoDao.updateBinState(p.id, inBin = true, docId = newId)
@@ -618,6 +632,7 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
             val binned = photoDao.getBinnedForSource(sourceId)
             if (binned.isEmpty()) return@launch
             val restored = saf.restoreFromBin(binned.map { it.docId })
+            if (restored.size < binned.size) refreshFolder() // _bin may have been emptied or deleted by hand
             for (p in binned) {
                 val newId = restored[p.docId] ?: continue
                 photoDao.updateBinState(p.id, inBin = false, docId = newId)

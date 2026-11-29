@@ -177,6 +177,13 @@ class LocalSafSource(
         restored
     }
 
+    override suspend fun listBinNames(): Set<String> = withContext(Dispatchers.IO) {
+        val binId = queryChildren(rootDocId, "")
+            .firstOrNull { it.isDirectory && it.name == BIN_DIR_NAME }?.docId
+            ?: return@withContext emptySet()
+        queryChildren(binId, BIN_DIR_NAME).filter { !it.isDirectory }.map { it.name.lowercase() }.toSet()
+    }
+
     override fun uriForShare(docId: String): Uri =
         DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
 

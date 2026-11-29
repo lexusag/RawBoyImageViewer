@@ -40,5 +40,8 @@ interface PhotoSource {
     suspend fun deleteDocuments(docIds: List<String>): Set<String>
     suspend fun moveToBin(docIds: List<String>): Map<String, String>
     suspend fun restoreFromBin(docIds: List<String>): Map<String, String>
+
+    /** File names currently in `_bin`; empty if the folder is gone (e.g. deleted by hand), null if this source has no bin. */
+    suspend fun listBinNames(): Set<String>? = null
     fun uriForShare(docId: String): Uri
 }
