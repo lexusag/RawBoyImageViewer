@@ -210,6 +210,7 @@ fun SettingsDialog(
     onWriteXmpBeforeSend: (Boolean) -> Unit,
     onIncludeJpegs: (Boolean) -> Unit,
     onEnableBin: (Boolean) -> Unit,
+    onCullVolumeKeys: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
@@ -249,6 +250,7 @@ fun SettingsDialog(
                 SettingToggle("Write XMP before sending to RawBoy", prefs.writeXmpBeforeSend, onWriteXmpBeforeSend)
                 SettingToggle("Include paired JPEGs in batches", prefs.includeJpegsInBatch, onIncludeJpegs)
                 SettingToggle("Enable _bin option for rejects", prefs.enableBinOption, onEnableBin)
+                SettingToggle("Volume keys cull (up = pick, down = reject)", prefs.cullVolumeKeys, onCullVolumeKeys)
             }
         },
         confirmButton = {
@@ -337,6 +339,19 @@ fun HelpDialog(
                         "Exit" to "Swipe down, press Back or tap ← to return to your exact position in the grid. Single tap hides or shows the bars.",
                         "Details" to "Tap i for EXIF and RGB histogram (pinned on the right on tablets).",
                         "Videos" to "Play/pause, mute, and drag the timeline to scrub.",
+                    ),
+                )
+                HorizontalDivider(color = DarkroomColours.Hairline)
+                HelpSection(
+                    title = "Swipe culling",
+                    items = listOf(
+                        "Start" to "Tap the swipe icon in the top bar and choose Unflagged (photos with no flag yet) or All. One photo at a time, in the grid's order; videos are left out.",
+                        "Swipe" to "Right = Pick, left = Reject, up = Skip, down = Undo. Let go before the label turns solid and the photo springs back. The buttons at the bottom do the same.",
+                        "Set, not toggle" to "A swipe sets the flag: swiping right on a pick keeps it a pick. Stars are kept.",
+                        "Check focus" to "Double-tap or pinch to zoom; while zoomed in, drags pan and swipes are off.",
+                        "Volume keys" to "Volume up = Pick, volume down = Reject (switch off in Settings).",
+                        "Keyboard" to "P pick, X reject, Space / → skip, ← or Ctrl+Z undo, Esc leave.",
+                        "At the end" to "Move the rejects to _bin, write ratings to XMP, or review the rejects in another pass.",
                     ),
                 )
                 HorizontalDivider(color = DarkroomColours.Hairline)

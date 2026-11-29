@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material.icons.filled.Swipe
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material3.Button
@@ -94,6 +95,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.rawboy.viewer.core.CullScope
 import app.rawboy.viewer.core.Flag
 import app.rawboy.viewer.core.FlagFilter
 import app.rawboy.viewer.core.NaturalOrder
@@ -139,6 +141,8 @@ fun BrowserScreen(
     onOpenSettings: () -> Unit,
     onOpenHelp: () -> Unit,
     onClearStatus: () -> Unit,
+    cullCount: (CullScope) -> Int = { 0 },
+    onStartCull: (CullScope) -> Unit = {},
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(state.statusMessage) {
@@ -153,6 +157,7 @@ fun BrowserScreen(
         state.allPhotos.filter { it.id in state.selectedIds }
     }
     var menuExpanded by remember { mutableStateOf(false) }
+    var cullMenuExpanded by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = DarkroomColours.InkBlack,
@@ -211,6 +216,30 @@ fun BrowserScreen(
                         }
                         TextButton(onClick = onSelectAll) { Text("All") }
                     } else {
+                        if (state.allPhotos.isNotEmpty()) {
+                            Box {
+                                IconButton(onClick = { cullMenuExpanded = true }) {
+                                    Icon(Icons.Default.Swipe, contentDescription = "Cull", tint = DarkroomColours.SafelightAmber)
+                                }
+                                DropdownMenu(
+                                    expanded = cullMenuExpanded,
+                                    onDismissRequest = { cullMenuExpanded = false },
+                                    containerColor = DarkroomColours.GraphiteRaised,
+                                ) {
+                                    for (scope in listOf(CullScope.UNFLAGGED, CullScope.ALL)) {
+                                        val n = if (cullMenuExpanded) cullCount(scope) else 0
+                                        DropdownMenuItem(
+                                            text = { Text("Cull ${scope.label.lowercase()} ($n)") },
+                                            enabled = n > 0,
+                                            onClick = {
+                                                cullMenuExpanded = false
+                                                onStartCull(scope)
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         if (state.canUndo) {
                             IconButton(onClick = onUndo) {
                                 Icon(Icons.Default.Undo, contentDescription = "Undo")

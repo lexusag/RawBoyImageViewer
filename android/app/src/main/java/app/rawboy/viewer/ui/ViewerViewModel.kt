@@ -10,6 +10,10 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.rawboy.viewer.core.CaptureDate
+import app.rawboy.viewer.core.CullDecision
+import app.rawboy.viewer.core.CullScope
+import app.rawboy.viewer.core.CullSession
+import app.rawboy.viewer.core.after
 import app.rawboy.viewer.core.Flag
 import app.rawboy.viewer.core.FlagFilter
 import app.rawboy.viewer.core.NaturalOrder
@@ -39,6 +43,10 @@ import app.rawboy.viewer.xmp.XmpSyncResult
 import app.rawboy.viewer.xmp.XmpSyncService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -51,6 +59,24 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class UndoEntry(val before: List<CullEntity>)
+
+/** A culling session as the screen shows it: a snapshot of photo ids, where it is, and what was decided. */
+data class CullUiState(
+    val scope: CullScope,
+    val ids: List<Long>,
+    val index: Int,
+    val picks: Int = 0,
+    val rejects: Int = 0,
+    val skipped: Int = 0,
+    val canUndo: Boolean = false,
+    /** Bumped on every undo, so the screen can bring the photo back in. */
+    val undoCount: Int = 0,
+) {
+    val total: Int get() = ids.size
+    val isFinished: Boolean get() = index >= ids.size
+    val currentId: Long? get() = ids.getOrNull(index)
+    val nextId: Long? get() = ids.getOrNull(index + 1)
+}
 
 data class ViewerUiState(
     val sources: List<SourceEntity> = emptyList(),
@@ -81,6 +107,7 @@ data class ViewerUiState(
     val showHelp: Boolean = false,
     val pendingDeleteTargets: List<PhotoWithCull> = emptyList(),
     val pendingMediaStoreDeleteUris: List<Uri>? = null,
+    val cull: CullUiState? = null,
 )
 
 class ViewerViewModel(application: Application) : AndroidViewModel(application) {
@@ -109,7 +136,20 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
     private var scanJob: Job? = null
     private var prefetchJob: Job? = null
 
+    // Culling: the session moves at once (the screen must never wait for the database); its writes and undos run
+    // one after another on [cullOps], each pushing or popping the photo's row as it was before.
+    private var cullSession: CullSession<Unit>? = null
+    private val cullOps = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+    private val cullBefore = ArrayDeque<CullEntity?>()
+    private val _cullRequests = MutableSharedFlow<CullDecision>(extraBufferCapacity = 8)
+
+    /** Decisions asked for by keys (volume, keyboard) outside the culling screen's own gestures. */
+    val cullRequests: SharedFlow<CullDecision> = _cullRequests.asSharedFlow()
+
     init {
+        viewModelScope.launch(Dispatchers.IO) {
+            for (op in cullOps) runCatching { op() }
+        }
         viewModelScope.launch {
             sourceDao.observeAll().collect { sources ->
                 _state.update { it.copy(sources = sources) }
@@ -255,6 +295,7 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun observeSource(sourceId: Long) {
         observeJob?.cancel()
+        closeCull()
         observeJob = viewModelScope.launch {
             photoDao.observeActiveForSource(sourceId).collect { photos ->
                 val ratings = photos.map { Rating(it.effectiveStars, Flag.fromDb(it.effectiveFlag)) }
@@ -512,6 +553,106 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    // --- Culling ---
+
+    /** Photos a culling session over [scope] would go through, in the grid's order (videos left out). */
+    fun cullCandidates(scope: CullScope, s: ViewerUiState = _state.value): List<PhotoWithCull> =
+        sortAndFilter(s.allPhotos, FlagFilter.ALL, 0, s.prefs.sort)
+            .filter { PhotoFileType.of(it.fileName) != PhotoFileType.VIDEO }
+            .filter { scope.includes(Rating(it.effectiveStars, Flag.fromDb(it.effectiveFlag))) }
+
+    fun startCull(scope: CullScope) {
+        val ids = cullCandidates(scope).map { it.id }
+        if (ids.isEmpty()) {
+            showStatus("No ${scope.label.lowercase()} photos to cull")
+            return
+        }
+        cullSession = CullSession(ids)
+        cullOps.trySend { cullBefore.clear() }
+        _state.update { it.copy(cull = CullUiState(scope = scope, ids = ids, index = 0), viewerPhotoId = null) }
+        prefetchCull()
+    }
+
+    fun closeCull() {
+        cullSession = null
+        _state.update { it.copy(cull = null) }
+    }
+
+    /** Asks the culling screen to make [decision] with its animation (volume keys). */
+    fun requestCullDecision(decision: CullDecision) {
+        _cullRequests.tryEmit(decision)
+    }
+
+    /** Records [decision] for the photo on screen and moves on. Swipes set the flag, never toggle it. */
+    fun cullDecide(decision: CullDecision) {
+        val session = cullSession ?: return
+        val step = session.decide(decision, Unit) ?: return
+        publishCull(session)
+        prefetchCull()
+        val id = step.photoId
+        cullOps.trySend {
+            if (decision == CullDecision.SKIP) {
+                cullBefore.addLast(null)
+            } else {
+                val before = cullDao.get(id) ?: CullEntity(photoId = id, updatedAt = 0L)
+                cullBefore.addLast(before)
+                val r = Rating(before.stars, Flag.fromDb(before.flag)).after(decision)
+                val flag = r.flag?.dbValue ?: 0
+                if (flag != before.flag || r.stars != before.stars) {
+                    cullDao.upsert(before.copy(stars = r.stars, flag = flag, updatedAt = System.currentTimeMillis()))
+                }
+            }
+        }
+    }
+
+    /** Takes the last culling decision back: its photo returns with the rating it had. */
+    fun cullUndo() {
+        val session = cullSession ?: return
+        session.undo() ?: return
+        publishCull(session, undone = true)
+        prefetchCull()
+        cullOps.trySend {
+            val before = cullBefore.removeLastOrNull()
+            if (before != null) cullDao.upsert(before)
+        }
+    }
+
+    private fun publishCull(session: CullSession<Unit>, undone: Boolean = false) {
+        _state.update { s ->
+            val c = s.cull ?: return@update s
+            s.copy(
+                cull = c.copy(
+                    index = session.index,
+                    picks = session.picks,
+                    rejects = session.rejects,
+                    skipped = session.skipped,
+                    canUndo = session.canUndo,
+                    undoCount = if (undone) c.undoCount + 1 else c.undoCount,
+                ),
+            )
+        }
+    }
+
+    private fun prefetchCull() {
+        val saf = _activePhotoSource.value ?: return
+        val session = cullSession ?: return
+        val byId = _state.value.allPhotos.associateBy { it.id }
+        val order = PrefetchPlan.order(session.index, session.total, forward = true, ahead = 3, behind = 1)
+        prefetchJob?.cancel()
+        prefetchJob = viewModelScope.launch(Dispatchers.IO) {
+            for (i in order) {
+                val p = byId[session.ids[i]] ?: continue
+                images.loadViewerBitmap(saf, p, isPrefetch = true)
+            }
+        }
+    }
+
+    /** Moves every reject of the folder to `_bin` and ends the session (its undo can't follow files). */
+    fun finishCullMovingRejects() {
+        closeCull()
+        moveRejectsToBin()
+    }
+
     // --- XMP on-demand write (default conflict resolution: KEEP_XMP / phone loses) ---
 
     fun requestWriteXmp(selectionOnly: Boolean = false) {
@@ -747,6 +888,7 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
     fun setWriteXmpBeforeSend(v: Boolean) = viewModelScope.launch { settings.setWriteXmpBeforeSend(v) }
     fun setIncludeJpegsInBatch(v: Boolean) = viewModelScope.launch { settings.setIncludeJpegsInBatch(v) }
     fun setEnableBin(v: Boolean) = viewModelScope.launch { settings.setEnableBin(v) }
+    fun setCullVolumeKeys(v: Boolean) = viewModelScope.launch { settings.setCullVolumeKeys(v) }
 
     fun clearStatus() = _state.update { it.copy(statusMessage = null) }
     private fun showStatus(msg: String) = _state.update { it.copy(statusMessage = msg) }

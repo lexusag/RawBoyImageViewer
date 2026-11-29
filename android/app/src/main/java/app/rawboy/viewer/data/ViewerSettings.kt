@@ -32,6 +32,7 @@ data class ViewerPrefs(
     val includeJpegsInBatch: Boolean = false,
     val enableBinOption: Boolean = true,
     val lastAutoMode: String = "looks",
+    val cullVolumeKeys: Boolean = true,
 )
 
 class ViewerSettings(private val context: Context) {
@@ -46,6 +47,7 @@ class ViewerSettings(private val context: Context) {
         val INCLUDE_JPEGS_IN_BATCH = booleanPreferencesKey("include_jpegs_in_batch")
         val ENABLE_BIN = booleanPreferencesKey("enable_bin")
         val LAST_AUTO_MODE = stringPreferencesKey("last_auto_mode")
+        val CULL_VOLUME_KEYS = booleanPreferencesKey("cull_volume_keys")
     }
 
     val prefs: Flow<ViewerPrefs> = context.dataStore.data.map { p ->
@@ -60,6 +62,7 @@ class ViewerSettings(private val context: Context) {
             includeJpegsInBatch = p[Keys.INCLUDE_JPEGS_IN_BATCH] ?: false,
             enableBinOption = p[Keys.ENABLE_BIN] ?: true,
             lastAutoMode = p[Keys.LAST_AUTO_MODE] ?: "looks",
+            cullVolumeKeys = p[Keys.CULL_VOLUME_KEYS] ?: true,
         )
     }
 
@@ -78,5 +81,6 @@ class ViewerSettings(private val context: Context) {
     suspend fun setWriteXmpBeforeSend(v: Boolean) = context.dataStore.edit { it[Keys.WRITE_XMP_BEFORE_SEND] = v }
     suspend fun setIncludeJpegsInBatch(v: Boolean) = context.dataStore.edit { it[Keys.INCLUDE_JPEGS_IN_BATCH] = v }
     suspend fun setEnableBin(v: Boolean) = context.dataStore.edit { it[Keys.ENABLE_BIN] = v }
+    suspend fun setCullVolumeKeys(v: Boolean) = context.dataStore.edit { it[Keys.CULL_VOLUME_KEYS] = v }
     suspend fun setLastAutoMode(mode: String) = context.dataStore.edit { it[Keys.LAST_AUTO_MODE] = mode }
 }
