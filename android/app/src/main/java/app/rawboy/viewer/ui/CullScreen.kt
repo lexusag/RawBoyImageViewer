@@ -149,6 +149,9 @@ fun CullScreen(
     // "This or that" over a burst (or the current photo and the next); [duelTurn] redraws it after each choice.
     var duel by remember { mutableStateOf<CullDuel?>(null) }
     var duelTurn by remember { mutableIntStateOf(0) }
+    // Full: the photo on screen at full resolution (up to 4096 px), not the screen-sized picture. Stays on for the
+    // next photos until switched off; zooming in loads it anyway.
+    var fullQuality by remember { mutableStateOf(false) }
 
     LaunchedEffect(cull.currentId) {
         zoom = 1f
@@ -232,6 +235,7 @@ fun CullScreen(
                     Key.Zero -> { commit(CullDecision.RATE, 0); true }
                     Key.B -> { openDuel(cull.burstAhead); true }
                     Key.C -> { openDuel(listOfNotNull(cull.currentId, cull.nextId)); true }
+                    Key.F -> { fullQuality = !fullQuality; true }
                     Key.P -> { commit(CullDecision.PICK); true }
                     Key.X -> { commit(CullDecision.REJECT); true }
                     Key.DirectionRight, Key.DirectionDown, Key.Spacebar -> { commit(CullDecision.SKIP); true }
@@ -241,7 +245,15 @@ fun CullScreen(
                 }
             },
     ) {
-        CullTopBar(cull = cull, photo = current, onClose = onClose, onUndo = ::undo, onRestart = onRestart)
+        CullTopBar(
+            cull = cull,
+            photo = current,
+            fullQuality = fullQuality,
+            onToggleFull = { fullQuality = !fullQuality },
+            onClose = onClose,
+            onUndo = ::undo,
+            onRestart = onRestart,
+        )
 
         Box(
             modifier = Modifier
@@ -270,6 +282,7 @@ fun CullScreen(
                     photoSource = photoSource,
                     images = images,
                     portrait = areaSize.height >= areaSize.width,
+                    fullQuality = fullQuality,
                     onChoose = { first ->
                         perform(view, HapticFeedbackConstants.VIRTUAL_KEY)
                         if (first) d.keepChampion() else d.keepChallenger()
@@ -385,7 +398,7 @@ fun CullScreen(
                                 photo = photo,
                                 photoSource = photoSource,
                                 images = images,
-                                wantsFullRes = role == CardRole.CURRENT && zoom > 1.35f,
+                                wantsFullRes = role == CardRole.CURRENT && (fullQuality || zoom > 1.35f),
                                 modifier = cardModifier,
                             )
                         }
@@ -554,8 +567,13 @@ private fun CullCard(
         if (!ready) Log.d("RawBoyCull", "${photo.fileName}: waited ${SystemClock.elapsedRealtime() - started} ms for the sharp picture")
     }
     var full by remember(photo.id) { mutableStateOf<Bitmap?>(null) }
+    var loadingFull by remember(photo.id) { mutableStateOf(false) }
     LaunchedEffect(photo.id, wantsFullRes) {
-        if (wantsFullRes && full == null) full = images.loadFullResBitmap(photoSource, photo)
+        if (wantsFullRes && full == null) {
+            loadingFull = true
+            full = images.loadFullResBitmap(photoSource, photo)
+            loadingFull = false
+        }
     }
     val bmp = if (wantsFullRes) full ?: preview else preview
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
@@ -566,6 +584,13 @@ private fun CullCard(
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
             )
+            if (wantsFullRes && loadingFull) {
+                CircularProgressIndicator(
+                    color = DarkroomColours.SafelightAmber,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).size(20.dp),
+                )
+            }
         } else {
             CircularProgressIndicator(color = DarkroomColours.SafelightAmber, strokeWidth = 2.dp)
         }
@@ -600,6 +625,8 @@ private fun DecisionLabel(gesture: CullGesture, committed: Boolean, modifier: Mo
 private fun CullTopBar(
     cull: CullUiState,
     photo: PhotoWithCull?,
+    fullQuality: Boolean,
+    onToggleFull: () -> Unit,
     onClose: () -> Unit,
     onUndo: () -> Unit,
     onRestart: () -> Unit,
@@ -628,6 +655,16 @@ private fun CullTopBar(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+                if (!cull.isFinished) {
+                    TextButton(onClick = onToggleFull) {
+                        Text(
+                            "Full",
+                            color = if (fullQuality) DarkroomColours.SafelightAmber else DarkroomColours.AshMuted,
+                            fontSize = 12.sp,
+                            fontWeight = if (fullQuality) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
                 }
                 if (cull.resumedAt > 0 && !cull.canUndo && !cull.isFinished) {
                     TextButton(onClick = onRestart) {
@@ -735,6 +772,7 @@ private fun CullDuelView(
     photoSource: PhotoSource,
     images: ImageRepository,
     portrait: Boolean,
+    fullQuality: Boolean,
     onChoose: (first: Boolean) -> Unit,
     onKeepBoth: () -> Unit,
     onStepBack: () -> Unit,
@@ -770,7 +808,7 @@ private fun CullDuelView(
                                 detectTapGestures(onTap = { if (!duel.isDone) onChoose(i == 0) })
                             },
                     ) {
-                        CullCard(photo, photoSource, images, wantsFullRes = false, modifier = Modifier.fillMaxSize())
+                        CullCard(photo, photoSource, images, wantsFullRes = fullQuality, modifier = Modifier.fillMaxSize())
                     }
                 }
             }
