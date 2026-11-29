@@ -349,10 +349,11 @@ fun HelpDialog(
                         "Swipe" to "Right = Pick, left = Reject, up = Skip, down = Undo. Let go before the label turns solid and the photo springs back. The buttons at the bottom do the same.",
                         "Stars" to "Tap 1–5 under the photo: sets the stars (clearing a reject) and moves on.",
                         "Set, not toggle" to "A swipe or a star sets the rating: swiping right on a pick keeps it a pick.",
-                        "Check focus" to "Press and hold for a close look while held (drag to look around). Double-tap or pinch to zoom; while zoomed in, drags pan and swipes are off.",
+                        "Check focus" to "Press and hold for a close look while held (drag to look around). Double-tap or pinch to zoom; while zoomed in, drags pan and swipes are off. Zooming loads the full-resolution preview.",
+                        "Full" to "Tap Full in the top bar (or F) to show each photo from its full-resolution preview instead of the quick screen-sized one; tap again to go back to fast. Slower per photo, so leave it off for quick passes.",
                         "Bursts" to "Photos shot within a second of each other show Best of N: tap the better of two until one is left; it is picked and the others rejected (Keep both leaves one unflagged). Compare does the same with the next photo.",
                         "Volume keys" to "Volume up = Pick, volume down = Reject (switch off in Settings).",
-                        "Keyboard" to "P pick, X reject, 1–5 stars, Space / → skip, ← or Ctrl+Z undo, B best of burst, C compare, Esc leave.",
+                        "Keyboard" to "P pick, X reject, 1–5 stars, Space / → skip, ← or Ctrl+Z undo, B best of burst, C compare, F full resolution, Esc leave.",
                         "At the end" to "Move the rejects to _bin, write ratings to XMP, review the rejects, or give the picks stars.",
                     ),
                 )
