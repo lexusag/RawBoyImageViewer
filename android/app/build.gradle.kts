@@ -40,6 +40,7 @@ android {
 
     buildTypes {
         release {
+            // Local builds without keystore.properties fall back to the debug key; CI refuses to (release.yml).
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             isMinifyEnabled = false
         }

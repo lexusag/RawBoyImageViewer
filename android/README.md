@@ -20,3 +20,10 @@ cd android
 ```
 
 For a signed release APK, place a `keystore.properties` file in `android/` (git-ignored) with `storeFile`, `storePassword`, `keyAlias`, and `keyPassword`, then run `./gradlew :app:assembleRelease -PversionName=0.4.2 -PversionCode=60`. GitHub Releases set `versionName` from the tag and `versionCode` from the commit count automatically (configure the `ANDROID_KEYSTORE_*` repository secrets so releases share one signing key and update in place).
+
+### One-time signing setup for releases
+
+Android installs an update only if it is signed with the same key as the installed app. Create the key once with
+`tools/android-keystore.sh` (needs `keytool`; sets the four `ANDROID_KEYSTORE_*` repository secrets when `gh` is
+signed in, otherwise prints them). Keep the `.jks` file and its password somewhere safe: losing it means users must
+uninstall before they can update. APKs signed with any earlier (debug) key must be uninstalled once.
