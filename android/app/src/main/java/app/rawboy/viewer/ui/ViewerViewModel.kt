@@ -10,7 +10,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.rawboy.viewer.core.CaptureDate
+import app.rawboy.viewer.core.Bursts
 import app.rawboy.viewer.core.CullDecision
+import app.rawboy.viewer.core.CullMark
 import app.rawboy.viewer.core.CullScope
 import app.rawboy.viewer.core.CullSession
 import app.rawboy.viewer.core.after
@@ -43,7 +45,10 @@ import app.rawboy.viewer.xmp.XmpSyncResult
 import app.rawboy.viewer.xmp.XmpSyncService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -68,14 +73,26 @@ data class CullUiState(
     val picks: Int = 0,
     val rejects: Int = 0,
     val skipped: Int = 0,
+    val rated: Int = 0,
     val canUndo: Boolean = false,
     /** Bumped on every undo, so the screen can bring the photo back in. */
     val undoCount: Int = 0,
+    /** Where a resumed pass picked up (0 = from the start). */
+    val resumedAt: Int = 0,
+    /** Runs of photos shot within a second of each other, as index ranges into [ids]. */
+    val bursts: List<IntRange> = emptyList(),
 ) {
     val total: Int get() = ids.size
     val isFinished: Boolean get() = index >= ids.size
     val currentId: Long? get() = ids.getOrNull(index)
     val nextId: Long? get() = ids.getOrNull(index + 1)
+
+    /** The rest of the current photo's burst, from it on (two or more photos), or null. */
+    val burstAhead: List<Long>?
+        get() {
+            val run = Bursts.at(bursts, index) ?: return null
+            return if (run.last > index) ids.subList(index, run.last + 1) else null
+        }
 }
 
 data class ViewerUiState(
@@ -137,10 +154,10 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
     private var prefetchJob: Job? = null
 
     // Culling: the session moves at once (the screen must never wait for the database); its writes and undos run
-    // one after another on [cullOps], each pushing or popping the photo's row as it was before.
+    // one after another on [cullOps], each pushing or popping the rows of the photos it changed as they were before.
     private var cullSession: CullSession<Unit>? = null
     private val cullOps = Channel<suspend () -> Unit>(Channel.UNLIMITED)
-    private val cullBefore = ArrayDeque<CullEntity?>()
+    private val cullBefore = ArrayDeque<List<CullEntity>>()
     private val _cullRequests = MutableSharedFlow<CullDecision>(extraBufferCapacity = 8)
 
     /** Decisions asked for by keys (volume, keyboard) outside the culling screen's own gestures. */
@@ -561,15 +578,42 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
             .filter { PhotoFileType.of(it.fileName) != PhotoFileType.VIDEO }
             .filter { scope.includes(Rating(it.effectiveStars, Flag.fromDb(it.effectiveFlag))) }
 
-    fun startCull(scope: CullScope) {
-        val ids = cullCandidates(scope).map { it.id }
-        if (ids.isEmpty()) {
+    /**
+     * Starts a culling pass over [scope]. It resumes at the photo the last pass over this scope and folder was left on,
+     * unless [fromStart]: for Unflagged, decided photos are gone anyway, so this skips the ones skipped before.
+     */
+    fun startCull(scope: CullScope, fromStart: Boolean = false) {
+        val candidates = cullCandidates(scope)
+        if (candidates.isEmpty()) {
             showStatus("No ${scope.label.lowercase()} photos to cull")
             return
         }
-        cullSession = CullSession(ids)
+        val ids = candidates.map { it.id }
+        val bursts = Bursts.runs(candidates.map { it.captureDate })
+        val sourceId = _state.value.activeSource?.id
+        viewModelScope.launch {
+            val resumeId = if (fromStart || sourceId == null) null else settings.cullResume(sourceId, scope.name)
+            val start = resumeId?.let { ids.indexOf(it) }?.takeIf { it > 0 } ?: 0
+            val session = CullSession<Unit>(ids, start)
+            cullSession = session
+            cullOps.trySend { cullBefore.clear() }
+            _state.update {
+                it.copy(
+                    cull = CullUiState(scope = scope, ids = ids, index = start, resumedAt = start, bursts = bursts),
+                    viewerPhotoId = null,
+                )
+            }
+            prefetchCull()
+        }
+    }
+
+    /** Starts the open pass again from its first photo (decisions made stay). */
+    fun restartCull() {
+        val session = cullSession ?: return
+        session.restart()
         cullOps.trySend { cullBefore.clear() }
-        _state.update { it.copy(cull = CullUiState(scope = scope, ids = ids, index = 0), viewerPhotoId = null) }
+        _state.update { s -> s.copy(cull = s.cull?.copy(resumedAt = 0)) }
+        publishCull(session)
         prefetchCull()
     }
 
@@ -584,28 +628,40 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /** Records [decision] for the photo on screen and moves on. Swipes set the flag, never toggle it. */
-    fun cullDecide(decision: CullDecision) {
+    fun cullDecide(decision: CullDecision, stars: Int = 0) {
         val session = cullSession ?: return
-        val step = session.decide(decision, Unit) ?: return
+        val step = session.decide(decision, Unit, stars) ?: return
+        afterCullStep(session, step.marks)
+    }
+
+    /** Records a run of decisions at once (a burst's best picked, the others rejected or kept). */
+    fun cullDecideRun(marks: List<CullMark>) {
+        val session = cullSession ?: return
+        val step = session.decideRun(marks, Unit) ?: return
+        afterCullStep(session, step.marks)
+    }
+
+    private fun afterCullStep(session: CullSession<Unit>, marks: List<CullMark>) {
         publishCull(session)
         prefetchCull()
-        val id = step.photoId
         cullOps.trySend {
-            if (decision == CullDecision.SKIP) {
-                cullBefore.addLast(null)
-            } else {
-                val before = cullDao.get(id) ?: CullEntity(photoId = id, updatedAt = 0L)
-                cullBefore.addLast(before)
-                val r = Rating(before.stars, Flag.fromDb(before.flag)).after(decision)
+            val before = ArrayList<CullEntity>()
+            val now = System.currentTimeMillis()
+            for (m in marks) {
+                if (m.decision == CullDecision.SKIP) continue
+                val prev = cullDao.get(m.photoId) ?: CullEntity(photoId = m.photoId, updatedAt = 0L)
+                before.add(prev)
+                val r = Rating(prev.stars, Flag.fromDb(prev.flag)).after(m.decision, m.stars)
                 val flag = r.flag?.dbValue ?: 0
-                if (flag != before.flag || r.stars != before.stars) {
-                    cullDao.upsert(before.copy(stars = r.stars, flag = flag, updatedAt = System.currentTimeMillis()))
+                if (flag != prev.flag || r.stars != prev.stars) {
+                    cullDao.upsert(prev.copy(stars = r.stars, flag = flag, updatedAt = now))
                 }
             }
+            cullBefore.addLast(before)
         }
     }
 
-    /** Takes the last culling decision back: its photo returns with the rating it had. */
+    /** Takes the last culling step back: its photos return with the ratings they had. */
     fun cullUndo() {
         val session = cullSession ?: return
         session.undo() ?: return
@@ -613,7 +669,7 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
         prefetchCull()
         cullOps.trySend {
             val before = cullBefore.removeLastOrNull()
-            if (before != null) cullDao.upsert(before)
+            if (!before.isNullOrEmpty()) cullDao.upsertAll(before)
         }
     }
 
@@ -626,23 +682,33 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
                     picks = session.picks,
                     rejects = session.rejects,
                     skipped = session.skipped,
+                    rated = session.rated,
                     canUndo = session.canUndo,
                     undoCount = if (undone) c.undoCount + 1 else c.undoCount,
                 ),
             )
         }
+        // Remember where the pass is, so leaving and coming back carries on there.
+        val sourceId = _state.value.activeSource?.id ?: return
+        val scope = _state.value.cull?.scope ?: return
+        val at = session.current
+        viewModelScope.launch { settings.setCullResume(sourceId, scope.name, at) }
     }
 
+    /** Loads the next 6 photos (and the one before) at screen size, two at a time, nearest first. */
     private fun prefetchCull() {
         val saf = _activePhotoSource.value ?: return
         val session = cullSession ?: return
         val byId = _state.value.allPhotos.associateBy { it.id }
-        val order = PrefetchPlan.order(session.index, session.total, forward = true, ahead = 3, behind = 1)
+        val order = PrefetchPlan.order(session.index, session.total, forward = true, ahead = 6, behind = 1)
+        val current = session.current?.let { byId[it] }
         prefetchJob?.cancel()
         prefetchJob = viewModelScope.launch(Dispatchers.IO) {
-            for (i in order) {
-                val p = byId[session.ids[i]] ?: continue
-                images.loadViewerBitmap(saf, p, isPrefetch = true)
+            current?.let { images.loadCullBitmap(saf, it) }
+            coroutineScope {
+                order.mapNotNull { i -> byId[session.ids[i]] }
+                    .map { p -> async { images.loadCullBitmap(saf, p, isPrefetch = true) } }
+                    .awaitAll()
             }
         }
     }

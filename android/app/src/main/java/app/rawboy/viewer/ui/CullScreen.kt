@@ -2,6 +2,8 @@ package app.rawboy.viewer.ui
 
 import android.graphics.Bitmap
 import android.os.Build
+import android.os.SystemClock
+import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.activity.compose.BackHandler
@@ -43,6 +45,8 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -59,6 +63,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -93,6 +98,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.rawboy.viewer.core.CullDecision
+import app.rawboy.viewer.core.CullDuel
+import app.rawboy.viewer.core.CullMark
 import app.rawboy.viewer.core.CullGesture
 import app.rawboy.viewer.core.CullScope
 import app.rawboy.viewer.core.CullSwipe
@@ -114,8 +121,10 @@ fun CullScreen(
     unsyncedXmpCount: Int,
     binEnabled: Boolean,
     requests: Flow<CullDecision>,
-    onDecide: (CullDecision) -> Unit,
+    onDecide: (CullDecision, Int) -> Unit,
+    onDecideRun: (List<CullMark>) -> Unit,
     onUndo: () -> Unit,
+    onRestart: () -> Unit,
     onClose: () -> Unit,
     onMoveRejectsToBin: () -> Unit,
     onWriteXmp: () -> Unit,
@@ -135,10 +144,16 @@ fun CullScreen(
 
     // The photo just decided flies off on top while the next one is already live underneath.
     var departing by remember { mutableStateOf<Departing?>(null) }
+    // Press and hold: 1:1-ish at the finger while held.
+    var peeking by remember { mutableStateOf(false) }
+    // "This or that" over a burst (or the current photo and the next); [duelTurn] redraws it after each choice.
+    var duel by remember { mutableStateOf<CullDuel?>(null) }
+    var duelTurn by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(cull.currentId) {
         zoom = 1f
         pan = Offset.Zero
+        peeking = false
     }
     // An undone photo drops back in from above.
     LaunchedEffect(cull.undoCount) {
@@ -151,9 +166,9 @@ fun CullScreen(
     val currentPhoto by rememberUpdatedState(current)
     val currentCull by rememberUpdatedState(cull)
 
-    fun commit(decision: CullDecision) {
+    fun commit(decision: CullDecision, stars: Int = 0) {
         val photo = currentPhoto ?: return
-        if (currentCull.isFinished) return
+        if (currentCull.isFinished || duel != null) return
         haptic(view, decision)
         val w = areaSize.width.toFloat().coerceAtLeast(1f)
         val h = areaSize.height.toFloat().coerceAtLeast(1f)
@@ -161,27 +176,34 @@ fun CullScreen(
         val target = when (decision) {
             CullDecision.PICK -> Offset(w * 1.4f, from.y + h * 0.05f)
             CullDecision.REJECT -> Offset(-w * 1.4f, from.y + h * 0.05f)
-            CullDecision.SKIP -> Offset(from.x, -h * 1.3f)
+            CullDecision.SKIP, CullDecision.RATE -> Offset(from.x, -h * 1.3f)
         }
         val d = Departing(photo, decision, Animatable(from, Offset.VectorConverter), target)
         departing = d
         scope.launch {
             drag.snapTo(Offset.Zero)
         }
-        onDecide(decision)
+        onDecide(decision, stars)
         scope.launch {
             d.offset.animateTo(target, tween(170, easing = FastOutLinearInEasing))
             if (departing === d) departing = null
         }
     }
 
+    fun openDuel(ids: List<Long>?) {
+        if (ids == null || ids.size < 2 || currentCull.isFinished) return
+        perform(view, HapticFeedbackConstants.VIRTUAL_KEY)
+        duel = CullDuel(ids)
+        duelTurn = 0
+    }
+
     fun undo() {
-        if (!currentCull.canUndo) return
+        if (!currentCull.canUndo || duel != null) return
         perform(view, HapticFeedbackConstants.VIRTUAL_KEY)
         onUndo()
     }
 
-    val commitNow by rememberUpdatedState(::commit)
+    val commitNow by rememberUpdatedState { d: CullDecision -> commit(d) }
     LaunchedEffect(requests) {
         requests.collect { commitNow(it) }
     }
@@ -197,8 +219,19 @@ fun CullScreen(
             .focusable()
             .onPreviewKeyEvent { ev ->
                 if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (duel != null) {
+                    return@onPreviewKeyEvent if (ev.key == Key.Escape) { duel = null; true } else false
+                }
                 when (ev.key) {
                     Key.Escape -> { onClose(); true }
+                    Key.One -> { commit(CullDecision.RATE, 1); true }
+                    Key.Two -> { commit(CullDecision.RATE, 2); true }
+                    Key.Three -> { commit(CullDecision.RATE, 3); true }
+                    Key.Four -> { commit(CullDecision.RATE, 4); true }
+                    Key.Five -> { commit(CullDecision.RATE, 5); true }
+                    Key.Zero -> { commit(CullDecision.RATE, 0); true }
+                    Key.B -> { openDuel(cull.burstAhead); true }
+                    Key.C -> { openDuel(listOfNotNull(cull.currentId, cull.nextId)); true }
                     Key.P -> { commit(CullDecision.PICK); true }
                     Key.X -> { commit(CullDecision.REJECT); true }
                     Key.DirectionRight, Key.DirectionDown, Key.Spacebar -> { commit(CullDecision.SKIP); true }
@@ -208,7 +241,7 @@ fun CullScreen(
                 }
             },
     ) {
-        CullTopBar(cull = cull, photo = current, onClose = onClose, onUndo = ::undo)
+        CullTopBar(cull = cull, photo = current, onClose = onClose, onUndo = ::undo, onRestart = onRestart)
 
         Box(
             modifier = Modifier
@@ -228,12 +261,51 @@ fun CullScreen(
                     onStart = onStart,
                     onClose = onClose,
                 )
+            } else if (duel != null) {
+                val d = duel!!
+                CullDuelView(
+                    duel = d,
+                    turn = duelTurn,
+                    byId = byId,
+                    photoSource = photoSource,
+                    images = images,
+                    portrait = areaSize.height >= areaSize.width,
+                    onChoose = { first ->
+                        perform(view, HapticFeedbackConstants.VIRTUAL_KEY)
+                        if (first) d.keepChampion() else d.keepChallenger()
+                        duelTurn++
+                    },
+                    onKeepBoth = { d.keepBoth(); duelTurn++ },
+                    onStepBack = { d.stepBack(); duelTurn++ },
+                    onCancel = { duel = null },
+                    onDone = {
+                        haptic(view, CullDecision.PICK)
+                        duel = null
+                        onDecideRun(d.result())
+                    },
+                )
             } else {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .pointerInput(Unit) {
                             detectTapGestures(
+                                onPress = { p ->
+                                    // Held still for a moment: look at it closely until the finger lifts (the
+                                    // gesture below ends the peek, so dragging meanwhile looks around).
+                                    val hold = scope.launch {
+                                        kotlinx.coroutines.delay(PEEK_DELAY_MS)
+                                        if (zoom <= 1.02f) {
+                                            peeking = true
+                                            perform(view, HapticFeedbackConstants.LONG_PRESS)
+                                            val (z, o) = zoomedAround(p, PEEK_ZOOM, zoom, pan, areaSize)
+                                            zoom = z
+                                            pan = o
+                                        }
+                                    }
+                                    tryAwaitRelease()
+                                    hold.cancel()
+                                },
                                 onDoubleTap = { p ->
                                     val (z, o) = zoomedAround(p, if (zoom > 1.05f) 1f else 2.5f, zoom, pan, areaSize)
                                     zoom = z
@@ -243,6 +315,13 @@ fun CullScreen(
                         }
                         .pointerInput(Unit) {
                             cullGestures(
+                                onEnd = {
+                                    if (peeking) {
+                                        peeking = false
+                                        zoom = 1f
+                                        pan = Offset.Zero
+                                    }
+                                },
                                 areaSize = { areaSize },
                                 zoom = { zoom },
                                 onZoom = { focal, factor, panBy ->
@@ -339,15 +418,23 @@ fun CullScreen(
             }
         }
 
-        if (!cull.isFinished) {
+        if (!cull.isFinished && duel == null) {
             CullActionBar(
+                stars = current?.effectiveStars ?: 0,
+                burst = cull.burstAhead?.size,
                 onReject = { commit(CullDecision.REJECT) },
                 onSkip = { commit(CullDecision.SKIP) },
                 onPick = { commit(CullDecision.PICK) },
+                onRate = { n -> commit(CullDecision.RATE, n) },
+                onBurst = { openDuel(cull.burstAhead) },
+                onCompare = { openDuel(listOfNotNull(cull.currentId, cull.nextId)) },
             )
         }
     }
 }
+
+private const val PEEK_DELAY_MS = 350L
+private const val PEEK_ZOOM = 3f
 
 private enum class CardRole { NEXT, CURRENT, DEPARTING }
 
@@ -363,6 +450,7 @@ private class Departing(
  * offset as it goes, a tick when it crosses the commit point, and the [CullGesture] it ends with (null = spring back).
  */
 private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.cullGestures(
+    onEnd: () -> Unit,
     areaSize: () -> IntSize,
     zoom: () -> Float,
     onZoom: (focal: Offset, factor: Float, pan: Offset) -> Unit,
@@ -417,6 +505,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.cullGest
             }
         } while (event.changes.any { it.pressed })
 
+        onEnd()
         if (swiping) {
             val v = tracker.calculateVelocity()
             val size = areaSize()
@@ -456,10 +545,13 @@ private fun CullCard(
     wantsFullRes: Boolean,
     modifier: Modifier,
 ) {
-    // The grid's thumbnail at once, then the sharp preview.
+    // The grid's thumbnail at once, then the screen-sized picture (usually prefetched already).
     val preview by produceState<Bitmap?>(initialValue = null, key1 = photo.id) {
-        value = images.peekThumbnail(photoSource, photo)
-        images.loadViewerBitmap(photoSource, photo)?.let { value = it }
+        val started = SystemClock.elapsedRealtime()
+        val ready = images.hasCullBitmap(photoSource, photo)
+        if (!ready) value = images.peekThumbnail(photoSource, photo)
+        images.loadCullBitmap(photoSource, photo)?.let { value = it }
+        if (!ready) Log.d("RawBoyCull", "${photo.fileName}: waited ${SystemClock.elapsedRealtime() - started} ms for the sharp picture")
     }
     var full by remember(photo.id) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(photo.id, wantsFullRes) {
@@ -505,7 +597,13 @@ private fun DecisionLabel(gesture: CullGesture, committed: Boolean, modifier: Mo
 }
 
 @Composable
-private fun CullTopBar(cull: CullUiState, photo: PhotoWithCull?, onClose: () -> Unit, onUndo: () -> Unit) {
+private fun CullTopBar(
+    cull: CullUiState,
+    photo: PhotoWithCull?,
+    onClose: () -> Unit,
+    onUndo: () -> Unit,
+    onRestart: () -> Unit,
+) {
     Surface(color = DarkroomColours.GraphiteSurface) {
         Column(modifier = Modifier.statusBarsPadding().displayCutoutPadding()) {
             Row(
@@ -531,6 +629,11 @@ private fun CullTopBar(cull: CullUiState, photo: PhotoWithCull?, onClose: () -> 
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                if (cull.resumedAt > 0 && !cull.canUndo && !cull.isFinished) {
+                    TextButton(onClick = onRestart) {
+                        Text("From start", color = DarkroomColours.SafelightAmber, fontSize = 12.sp)
+                    }
+                }
                 IconButton(onClick = onUndo, enabled = cull.canUndo) {
                     Icon(
                         Icons.AutoMirrored.Filled.Undo,
@@ -551,7 +654,8 @@ private fun CullTopBar(cull: CullUiState, photo: PhotoWithCull?, onClose: () -> 
     }
 }
 
-private fun cullCounts(c: CullUiState): String = "${c.picks} picks · ${c.rejects} rejects · ${c.skipped} skipped"
+private fun cullCounts(c: CullUiState): String =
+    "${c.picks} picks · ${c.rejects} rejects · ${c.skipped} skipped" + if (c.rated > 0) " · ${c.rated} rated" else ""
 
 /** What the photo already has, so a second pass shows earlier decisions. */
 private fun ratingNote(p: PhotoWithCull): String {
@@ -566,18 +670,133 @@ private fun ratingNote(p: PhotoWithCull): String {
 }
 
 @Composable
-private fun CullActionBar(onReject: () -> Unit, onSkip: () -> Unit, onPick: () -> Unit) {
+private fun CullActionBar(
+    stars: Int,
+    burst: Int?,
+    onReject: () -> Unit,
+    onSkip: () -> Unit,
+    onPick: () -> Unit,
+    onRate: (Int) -> Unit,
+    onBurst: () -> Unit,
+    onCompare: () -> Unit,
+) {
     Surface(color = DarkroomColours.GraphiteSurface) {
         Column(modifier = Modifier.navigationBarsPadding()) {
             HorizontalDivider(color = DarkroomColours.Hairline)
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                for (n in 1..5) {
+                    val filled = n <= stars
+                    IconButton(onClick = { onRate(n) }, modifier = Modifier.size(44.dp)) {
+                        Icon(
+                            if (filled) Icons.Default.Star else Icons.Default.StarBorder,
+                            contentDescription = "$n stars",
+                            tint = if (filled) DarkroomColours.SafelightAmber else DarkroomColours.AshMuted,
+                        )
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                if (burst != null) {
+                    TextButton(onClick = onBurst) {
+                        Text("Best of $burst", color = DarkroomColours.SafelightAmber, fontSize = 12.sp)
+                    }
+                } else {
+                    TextButton(onClick = onCompare) {
+                        Text("Compare", color = DarkroomColours.AshMuted, fontSize = 12.sp)
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ActionButton(Icons.Default.Close, "Reject", DarkroomColours.WarningRed, onReject)
                 ActionButton(Icons.Default.ArrowUpward, "Skip", DarkroomColours.AshMuted, onSkip)
                 ActionButton(Icons.Default.Flag, "Pick", DarkroomColours.SafelightAmber, onPick)
+            }
+        }
+    }
+}
+
+/**
+ * "This or that": two photos, tap the better one. The kept one stays, the next photo of the run replaces the other,
+ * and at the end the best is picked and the others rejected (Keep both leaves the challenger unflagged).
+ */
+@Composable
+private fun CullDuelView(
+    duel: CullDuel,
+    // Changes with every choice, so the duel (not observable itself) is drawn again.
+    @Suppress("UNUSED_PARAMETER") turn: Int,
+    byId: Map<Long, PhotoWithCull>,
+    photoSource: PhotoSource,
+    images: ImageRepository,
+    portrait: Boolean,
+    onChoose: (first: Boolean) -> Unit,
+    onKeepBoth: () -> Unit,
+    onStepBack: () -> Unit,
+    onCancel: () -> Unit,
+    onDone: () -> Unit,
+) {
+    BackHandler(onBack = onCancel)
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                if (duel.isDone) "Best of ${duel.ids.size} chosen" else "Tap the better one · ${duel.round} of ${duel.rounds}",
+                color = DarkroomColours.PaperWhite,
+                fontSize = 13.sp,
+                modifier = Modifier.weight(1f),
+            )
+            if (duel.canStepBack) {
+                TextButton(onClick = onStepBack) { Text("Back", color = DarkroomColours.AshMuted, fontSize = 12.sp) }
+            }
+            TextButton(onClick = onCancel) { Text("Cancel", color = DarkroomColours.AshMuted, fontSize = 12.sp) }
+        }
+        val pair = listOfNotNull(duel.champion, duel.challenger.takeUnless { duel.isDone })
+        val content: @Composable (Modifier) -> Unit = { mod ->
+            for ((i, id) in pair.withIndex()) {
+                val photo = byId[id] ?: continue
+                key(id) {
+                    Box(
+                        modifier = mod
+                            .padding(2.dp)
+                            .pointerInput(id, duel.isDone) {
+                                detectTapGestures(onTap = { if (!duel.isDone) onChoose(i == 0) })
+                            },
+                    ) {
+                        CullCard(photo, photoSource, images, wantsFullRes = false, modifier = Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        if (portrait) {
+            Column(modifier = Modifier.weight(1f).fillMaxWidth()) { content(Modifier.weight(1f).fillMaxWidth()) }
+        } else {
+            Row(modifier = Modifier.weight(1f).fillMaxWidth()) { content(Modifier.weight(1f).fillMaxSize()) }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        ) {
+            if (duel.isDone) {
+                Button(
+                    onClick = onDone,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = DarkroomColours.SafelightAmber,
+                        contentColor = DarkroomColours.AmberInk,
+                    ),
+                ) {
+                    val rejected = duel.result().count { it.decision == CullDecision.REJECT }
+                    Text("Pick this, reject $rejected")
+                }
+            } else {
+                OutlinedButton(onClick = onKeepBoth) { Text("Keep both", color = DarkroomColours.PaperWhite) }
             }
         }
     }
@@ -641,6 +860,11 @@ private fun CullSummary(
                 Text("Review rejects", color = DarkroomColours.PaperWhite)
             }
         }
+        if (cull.scope != CullScope.PICKS && (cull.picks > 0 || cull.scope == CullScope.ALL)) {
+            OutlinedButton(onClick = { onStart(CullScope.PICKS) }) {
+                Text("Give the picks stars", color = DarkroomColours.PaperWhite)
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (cull.canUndo) {
                 TextButton(onClick = onUndo) { Text("Undo last", color = DarkroomColours.AshMuted) }
@@ -655,6 +879,7 @@ private fun haptic(view: View, decision: CullDecision) {
         CullDecision.PICK -> if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
         CullDecision.REJECT -> if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS
         CullDecision.SKIP -> HapticFeedbackConstants.KEYBOARD_TAP
+        CullDecision.RATE -> if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
     }
     perform(view, constant)
 }

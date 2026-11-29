@@ -3,10 +3,12 @@ package app.rawboy.viewer.data
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import app.rawboy.viewer.core.PhotoSort
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore by preferencesDataStore(name = "viewer_settings")
@@ -81,6 +83,17 @@ class ViewerSettings(private val context: Context) {
     suspend fun setWriteXmpBeforeSend(v: Boolean) = context.dataStore.edit { it[Keys.WRITE_XMP_BEFORE_SEND] = v }
     suspend fun setIncludeJpegsInBatch(v: Boolean) = context.dataStore.edit { it[Keys.INCLUDE_JPEGS_IN_BATCH] = v }
     suspend fun setEnableBin(v: Boolean) = context.dataStore.edit { it[Keys.ENABLE_BIN] = v }
+    private fun cullResumeKey(sourceId: Long, scope: String) = longPreferencesKey("cull_resume_${sourceId}_$scope")
+
+    /** The photo a culling pass over [scope] in source [sourceId] was on when it was left, if any. */
+    suspend fun cullResume(sourceId: Long, scope: String): Long? =
+        context.dataStore.data.first()[cullResumeKey(sourceId, scope)]
+
+    suspend fun setCullResume(sourceId: Long, scope: String, photoId: Long?) = context.dataStore.edit {
+        val key = cullResumeKey(sourceId, scope)
+        if (photoId == null) it.remove(key) else it[key] = photoId
+    }
+
     suspend fun setCullVolumeKeys(v: Boolean) = context.dataStore.edit { it[Keys.CULL_VOLUME_KEYS] = v }
     suspend fun setLastAutoMode(mode: String) = context.dataStore.edit { it[Keys.LAST_AUTO_MODE] = mode }
 }

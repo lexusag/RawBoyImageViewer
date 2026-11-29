@@ -3,6 +3,8 @@ package app.rawboy.viewer.imaging
 import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Bitmap
+import android.util.Log
+import android.os.SystemClock
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.graphics.Matrix
@@ -48,6 +50,10 @@ class ImageRepository(private val context: Context) {
     private val thumbGate = Semaphore(permits = Runtime.getRuntime().availableProcessors().coerceIn(2, 4))
     private val viewerGate = Semaphore(permits = 2)
     private val prefetchGate = Semaphore(permits = 1)
+
+    // Culling keeps its own screen-sized pictures, so its deeper look-ahead never evicts the viewer's.
+    private val cullCache = LRUCache<String, Bitmap>(budget = minOf(memoryBudgetBytes(context) * 4 / 3, 96 * 1024 * 1024))
+    private val cullPrefetchGate = Semaphore(permits = 2)
 
     /** Instant (0 ms) check for an already-cached grid thumbnail to show while full-res decodes. */
     suspend fun peekThumbnail(source: PhotoSource, photo: PhotoWithCull): Bitmap? {
@@ -114,6 +120,54 @@ class ImageRepository(private val context: Context) {
     }
 
     /**
+     * The culling screen's picture: decoded as for the viewer, then scaled to fit the screen exactly (a landscape photo
+     * on a portrait phone needs ~1080 × 720, 3 MB, not the 2048-3000 px the viewer keeps). Prefetches run two at a time.
+     */
+    suspend fun loadCullBitmap(
+        source: PhotoSource,
+        photo: PhotoWithCull,
+        isPrefetch: Boolean = false,
+    ): Bitmap? = withContext(Dispatchers.IO) {
+        val metrics = context.resources.displayMetrics
+        val boxW = metrics.widthPixels.coerceAtLeast(320)
+        val boxH = metrics.heightPixels.coerceAtLeast(320)
+        val key = "${cacheKey(source.rootUri, photo)}@cull${boxW}x$boxH"
+        cullCache.value(key)?.let { return@withContext it }
+        val gate = if (isPrefetch) cullPrefetchGate else viewerGate
+        gate.withPermit {
+            cullCache.value(key)?.let { return@withPermit it }
+            val started = SystemClock.elapsedRealtime()
+            val decoded = safeDecode {
+                decodePhoto(source, photo, targetMaxPx = maxOf(boxW, boxH), minPreviewPx = 1200, rgb565 = false)
+            } ?: return@withPermit null
+            val bmp = safeDecode { fitInto(decoded, boxW, boxH) } ?: decoded
+            cullCache.insert(bmp, key, bmp.allocationByteCount)
+            Log.d(
+                "RawBoyCull",
+                "${photo.fileName}: ${bmp.width}x${bmp.height} in ${SystemClock.elapsedRealtime() - started} ms" +
+                    if (isPrefetch) " (prefetch)" else "",
+            )
+            bmp
+        }
+    }
+
+    /** True when the culling picture for [photo] is already in memory (for the timing log). */
+    fun hasCullBitmap(source: PhotoSource, photo: PhotoWithCull): Boolean {
+        val metrics = context.resources.displayMetrics
+        return cullCache.value("${cacheKey(source.rootUri, photo)}@cull${metrics.widthPixels}x${metrics.heightPixels}") != null
+    }
+
+    private fun fitInto(bitmap: Bitmap, boxW: Int, boxH: Int): Bitmap {
+        val scale = minOf(boxW.toFloat() / bitmap.width, boxH.toFloat() / bitmap.height)
+        if (scale >= 0.9f) return bitmap
+        val w = (bitmap.width * scale).toInt().coerceAtLeast(1)
+        val h = (bitmap.height * scale).toInt().coerceAtLeast(1)
+        val scaled = Bitmap.createScaledBitmap(bitmap, w, h, true)
+        if (scaled !== bitmap) bitmap.recycle()
+        return scaled
+    }
+
+    /**
      * Decodes a sharp high-resolution bitmap (up to 4096 px, safe for Android's GPU texture limit)
      * on demand when the user zooms in. Not stored in the shared LRU so it doesn't evict neighbours.
      */
@@ -174,6 +228,7 @@ class ImageRepository(private val context: Context) {
     fun clearMemory() {
         thumbCache.removeAll()
         viewerCache.removeAll()
+        cullCache.removeAll()
     }
 
     private inline fun safeDecode(block: () -> Bitmap?): Bitmap? =

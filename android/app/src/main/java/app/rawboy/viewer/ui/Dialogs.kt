@@ -345,13 +345,15 @@ fun HelpDialog(
                 HelpSection(
                     title = "Swipe culling",
                     items = listOf(
-                        "Start" to "Tap the swipe icon in the top bar and choose Unflagged (photos with no flag yet) or All. One photo at a time, in the grid's order; videos are left out.",
+                        "Start" to "Tap the swipe icon in the top bar: Unflagged (photos with no flag yet), All, or Picks (to give them stars). One photo at a time, in the grid's order; videos are left out. A pass carries on where you left it; From start begins again.",
                         "Swipe" to "Right = Pick, left = Reject, up = Skip, down = Undo. Let go before the label turns solid and the photo springs back. The buttons at the bottom do the same.",
-                        "Set, not toggle" to "A swipe sets the flag: swiping right on a pick keeps it a pick. Stars are kept.",
-                        "Check focus" to "Double-tap or pinch to zoom; while zoomed in, drags pan and swipes are off.",
+                        "Stars" to "Tap 1–5 under the photo: sets the stars (clearing a reject) and moves on.",
+                        "Set, not toggle" to "A swipe or a star sets the rating: swiping right on a pick keeps it a pick.",
+                        "Check focus" to "Press and hold for a close look while held (drag to look around). Double-tap or pinch to zoom; while zoomed in, drags pan and swipes are off.",
+                        "Bursts" to "Photos shot within a second of each other show Best of N: tap the better of two until one is left; it is picked and the others rejected (Keep both leaves one unflagged). Compare does the same with the next photo.",
                         "Volume keys" to "Volume up = Pick, volume down = Reject (switch off in Settings).",
-                        "Keyboard" to "P pick, X reject, Space / → skip, ← or Ctrl+Z undo, Esc leave.",
-                        "At the end" to "Move the rejects to _bin, write ratings to XMP, or review the rejects in another pass.",
+                        "Keyboard" to "P pick, X reject, 1–5 stars, Space / → skip, ← or Ctrl+Z undo, B best of burst, C compare, Esc leave.",
+                        "At the end" to "Move the rejects to _bin, write ratings to XMP, review the rejects, or give the picks stars.",
                     ),
                 )
                 HorizontalDivider(color = DarkroomColours.Hairline)

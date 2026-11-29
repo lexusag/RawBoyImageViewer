@@ -226,7 +226,7 @@ fun BrowserScreen(
                                     onDismissRequest = { cullMenuExpanded = false },
                                     containerColor = DarkroomColours.GraphiteRaised,
                                 ) {
-                                    for (scope in listOf(CullScope.UNFLAGGED, CullScope.ALL)) {
+                                    for (scope in listOf(CullScope.UNFLAGGED, CullScope.ALL, CullScope.PICKS)) {
                                         val n = if (cullMenuExpanded) cullCount(scope) else 0
                                         DropdownMenuItem(
                                             text = { Text("Cull ${scope.label.lowercase()} ($n)") },

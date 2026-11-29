@@ -157,7 +157,7 @@ class MainActivity : ComponentActivity() {
                         onOpenHelp = viewModel::openHelp,
                         onClearStatus = viewModel::clearStatus,
                         cullCount = { scope -> viewModel.cullCandidates(scope, state).size },
-                        onStartCull = viewModel::startCull,
+                        onStartCull = { scope -> viewModel.startCull(scope) },
                     )
 
                     val viewerId = state.viewerPhotoId
@@ -196,11 +196,13 @@ class MainActivity : ComponentActivity() {
                         binEnabled = state.prefs.enableBinOption,
                         requests = viewModel.cullRequests,
                         onDecide = viewModel::cullDecide,
+                        onDecideRun = viewModel::cullDecideRun,
                         onUndo = viewModel::cullUndo,
+                        onRestart = viewModel::restartCull,
                         onClose = viewModel::closeCull,
                         onMoveRejectsToBin = viewModel::finishCullMovingRejects,
                         onWriteXmp = { viewModel.requestWriteXmp(false) },
-                        onStart = viewModel::startCull,
+                        onStart = { scope -> viewModel.startCull(scope, fromStart = true) },
                     )
                 }
 
