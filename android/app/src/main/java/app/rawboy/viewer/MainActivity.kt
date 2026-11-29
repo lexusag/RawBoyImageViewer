@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -28,7 +29,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import app.rawboy.viewer.handoff.AutoImportMode
+import app.rawboy.viewer.core.CullDecision
+import app.rawboy.viewer.core.FlagFilter
 import app.rawboy.viewer.ui.BrowserScreen
+import app.rawboy.viewer.ui.CullScreen
 import app.rawboy.viewer.ui.DeleteConfirmDialog
 import app.rawboy.viewer.ui.FullScreenViewer
 import app.rawboy.viewer.ui.HelpDialog
@@ -152,6 +156,8 @@ class MainActivity : ComponentActivity() {
                         onOpenSettings = viewModel::openSettings,
                         onOpenHelp = viewModel::openHelp,
                         onClearStatus = viewModel::clearStatus,
+                        cullCount = { scope -> viewModel.cullCandidates(scope, state).size },
+                        onStartCull = { scope -> viewModel.startCull(scope) },
                     )
 
                     val viewerId = state.viewerPhotoId
@@ -176,6 +182,28 @@ class MainActivity : ComponentActivity() {
                             onDelete = { photo -> viewModel.requestDelete(listOf(photo)) },
                         )
                     }
+                }
+
+                val cull = state.cull
+                if (cull != null && photoSource != null) {
+                    CullScreen(
+                        cull = cull,
+                        photos = state.allPhotos,
+                        photoSource = photoSource!!,
+                        images = viewModel.images,
+                        rejectsInFolder = state.filterCounts[FlagFilter.REJECTS] ?: 0,
+                        unsyncedXmpCount = state.unsyncedXmpCount,
+                        binEnabled = state.prefs.enableBinOption,
+                        requests = viewModel.cullRequests,
+                        onDecide = viewModel::cullDecide,
+                        onDecideRun = viewModel::cullDecideRun,
+                        onUndo = viewModel::cullUndo,
+                        onRestart = viewModel::restartCull,
+                        onClose = viewModel::closeCull,
+                        onMoveRejectsToBin = viewModel::finishCullMovingRejects,
+                        onWriteXmp = { viewModel.requestWriteXmp(false) },
+                        onStart = { scope -> viewModel.startCull(scope, fromStart = true) },
+                    )
                 }
 
                 if (state.pendingDeleteTargets.isNotEmpty() && state.pendingMediaStoreDeleteUris == null) {
@@ -223,6 +251,7 @@ class MainActivity : ComponentActivity() {
                         onWriteXmpBeforeSend = viewModel::setWriteXmpBeforeSend,
                         onIncludeJpegs = viewModel::setIncludeJpegsInBatch,
                         onEnableBin = viewModel::setEnableBin,
+                        onCullVolumeKeys = viewModel::setCullVolumeKeys,
                         onDismiss = viewModel::dismissSettings,
                     )
                 }
@@ -238,5 +267,23 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** Volume up = pick, volume down = reject while culling (Settings › Volume keys cull). */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            val s = viewModel.state.value
+            val cull = s.cull
+            if (cull != null && !cull.isFinished && s.prefs.cullVolumeKeys) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    viewModel.requestCullDecision(
+                        if (code == KeyEvent.KEYCODE_VOLUME_UP) CullDecision.PICK else CullDecision.REJECT,
+                    )
+                }
+                return true // never change the volume while culling
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 }
