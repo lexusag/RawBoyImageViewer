@@ -17,7 +17,13 @@ import app.rawboy.viewer.core.LRUCache
 import app.rawboy.viewer.core.PhotoFileType
 import app.rawboy.viewer.data.PhotoWithCull
 import app.rawboy.viewer.sources.PhotoSource
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -53,7 +59,25 @@ class ImageRepository(private val context: Context) {
 
     // Culling keeps its own screen-sized pictures, so its deeper look-ahead never evicts the viewer's.
     private val cullCache = LRUCache<String, Bitmap>(budget = minOf(memoryBudgetBytes(context) * 4 / 3, 96 * 1024 * 1024))
-    private val cullPrefetchGate = Semaphore(permits = 2)
+
+    // Raws with no embedded picture are decoded in full by the system: seconds each, hundreds of MB while it runs.
+    // Two at a time, the photo on screen first, so look-ahead and grid thumbnails can't starve it or exhaust memory.
+    private val slowDecodes = DecodeScheduler(permits = 2)
+    private val fastGate = Semaphore(permits = 3)
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val cullDir = File(context.cacheDir, "cull").apply { mkdirs() }
+
+    private class CullJob(val ticket: DecodeScheduler.Ticket, val result: Deferred<Bitmap?>) {
+        var waiters = 1
+    }
+
+    // One decode per photo: the screen asking for what look-ahead already started joins it instead of starting again.
+    private val cullJobs = HashMap<String, CullJob>()
+
+    init {
+        scope.launch { trimCullDir() }
+    }
 
     /** Instant (0 ms) check for an already-cached grid thumbnail to show while full-res decodes. */
     suspend fun peekThumbnail(source: PhotoSource, photo: PhotoWithCull): Bitmap? {
@@ -69,7 +93,12 @@ class ImageRepository(private val context: Context) {
         }
     }
 
-    suspend fun loadThumbnail(source: PhotoSource, photo: PhotoWithCull, maxPx: Int = 360): Bitmap? =
+    suspend fun loadThumbnail(
+        source: PhotoSource,
+        photo: PhotoWithCull,
+        maxPx: Int = 360,
+        priority: DecodePriority = DecodePriority.GRID,
+    ): Bitmap? =
         withContext(Dispatchers.IO) {
             val key = cacheKey(source.rootUri, photo)
             thumbCache.value(key)?.let { return@withContext it }
@@ -83,22 +112,47 @@ class ImageRepository(private val context: Context) {
                 }
             }
 
-            thumbGate.withPermit {
-                thumbCache.value(key)?.let { return@withPermit it }
+            suspend fun make(): Bitmap? {
+                thumbCache.value(key)?.let { return it }
                 // #2 Fast OS-cached thumbnail (MediaStore Pictures & DCIM returns oriented thumbnails in 2-10ms).
                 val osThumb = safeDecode { source.loadOsThumbnail(photo.docId, maxPx) }
                 val bmp = osThumb ?: safeDecode {
-                    decodePhoto(source, photo, targetMaxPx = maxPx, minPreviewPx = 240, rgb565 = true)
-                } ?: return@withPermit null
+                    decodePhoto(
+                        source, photo, targetMaxPx = maxPx, minPreviewPx = 240, rgb565 = true,
+                        ticket = DecodeScheduler.Ticket(priority),
+                    )
+                } ?: return null
                 thumbCache.insert(bmp, key, bmp.allocationByteCount)
-                runCatching {
-                    FileOutputStream(diskFile).use { out ->
-                        bmp.compress(Bitmap.CompressFormat.JPEG, 82, out)
-                    }
-                }
+                writeJpeg(bmp, diskFile, 82)
+                return bmp
+            }
+            // The photo on screen doesn't queue behind the grid's thumbnails for a place.
+            if (priority == DecodePriority.GRID) thumbGate.withPermit { make() } else make()
+        }
+
+    /** Gives a photo decoded for the screen its grid thumbnail too, so the grid never decodes it again. */
+    private fun storeThumbnailFrom(key: String, bmp: Bitmap) {
+        val file = File(thumbDir, "$key.jpg")
+        if (file.exists()) return
+        runCatching {
+            val scale = 360f / maxOf(bmp.width, bmp.height)
+            val small = if (scale < 1f) {
+                Bitmap.createScaledBitmap(bmp, maxOf(1, (bmp.width * scale).toInt()), maxOf(1, (bmp.height * scale).toInt()), true)
+            } else {
                 bmp
             }
+            writeJpeg(small, file, 82)
+            if (small !== bmp) small.recycle()
         }
+    }
+
+    private fun writeJpeg(bmp: Bitmap, file: File, quality: Int) {
+        runCatching {
+            val tmp = File(file.parentFile, file.name + ".tmp")
+            FileOutputStream(tmp).use { out -> bmp.compress(Bitmap.CompressFormat.JPEG, quality, out) }
+            if (!tmp.renameTo(file)) tmp.delete()
+        }
+    }
 
     suspend fun loadViewerBitmap(
         source: PhotoSource,
@@ -112,7 +166,10 @@ class ImageRepository(private val context: Context) {
         gate.withPermit {
             viewerCache.value(key)?.let { return@withPermit it }
             val bmp = safeDecode {
-                decodePhoto(source, photo, targetMaxPx = targetMaxPx, minPreviewPx = 1200, rgb565 = false)
+                decodePhoto(
+                    source, photo, targetMaxPx = targetMaxPx, minPreviewPx = 1200, rgb565 = false,
+                    ticket = DecodeScheduler.Ticket(if (isPrefetch) DecodePriority.PREFETCH else DecodePriority.SCREEN),
+                )
             } ?: return@withPermit null
             viewerCache.insert(bmp, key, bmp.allocationByteCount)
             bmp
@@ -127,35 +184,84 @@ class ImageRepository(private val context: Context) {
         source: PhotoSource,
         photo: PhotoWithCull,
         isPrefetch: Boolean = false,
-    ): Bitmap? = withContext(Dispatchers.IO) {
+    ): Bitmap? {
+        val key = cullKey(source, photo)
+        cullCache.value(key)?.let { return it }
+        val priority = if (isPrefetch) DecodePriority.PREFETCH else DecodePriority.SCREEN
+        val job = synchronized(cullJobs) {
+            val existing = cullJobs[key]?.takeIf { it.result.isActive }
+            if (existing != null) {
+                existing.waiters++
+                slowDecodes.raise(existing.ticket, priority)
+                existing
+            } else {
+                val ticket = DecodeScheduler.Ticket(priority)
+                val created = CullJob(ticket, scope.async { decodeCull(source, photo, key, ticket) })
+                cullJobs[key] = created
+                created.result.invokeOnCompletion {
+                    synchronized(cullJobs) { if (cullJobs[key] === created) cullJobs.remove(key) }
+                }
+                created
+            }
+        }
+        try {
+            return job.result.await()
+        } finally {
+            synchronized(cullJobs) {
+                // Nobody wants it any more: drop it if it still waits for a place, let a running decode finish into the cache.
+                if (--job.waiters == 0 && !job.ticket.started) job.result.cancel()
+            }
+        }
+    }
+
+    private suspend fun decodeCull(source: PhotoSource, photo: PhotoWithCull, key: String, ticket: DecodeScheduler.Ticket): Bitmap? {
+        cullCache.value(key)?.let { return it }
         val metrics = context.resources.displayMetrics
         val boxW = metrics.widthPixels.coerceAtLeast(320)
         val boxH = metrics.heightPixels.coerceAtLeast(320)
-        val key = "${cacheKey(source.rootUri, photo)}@cull${boxW}x$boxH"
-        cullCache.value(key)?.let { return@withContext it }
-        val gate = if (isPrefetch) cullPrefetchGate else viewerGate
-        gate.withPermit {
-            cullCache.value(key)?.let { return@withPermit it }
-            val started = SystemClock.elapsedRealtime()
-            val decoded = safeDecode {
-                decodePhoto(source, photo, targetMaxPx = maxOf(boxW, boxH), minPreviewPx = 1200, rgb565 = false)
-            } ?: return@withPermit null
-            val bmp = safeDecode { fitInto(decoded, boxW, boxH) } ?: decoded
-            cullCache.insert(bmp, key, bmp.allocationByteCount)
-            Log.d(
-                "RawBoyCull",
-                "${photo.fileName}: ${bmp.width}x${bmp.height} in ${SystemClock.elapsedRealtime() - started} ms" +
-                    if (isPrefetch) " (prefetch)" else "",
-            )
-            bmp
+        val diskFile = File(cullDir, "$key.jpg")
+        if (diskFile.exists()) {
+            val cached = safeDecode { BitmapFactory.decodeFile(diskFile.absolutePath) }
+            if (cached != null) {
+                diskFile.setLastModified(System.currentTimeMillis())
+                cullCache.insert(cached, key, cached.allocationByteCount)
+                return cached
+            }
+        }
+        val started = SystemClock.elapsedRealtime()
+        val decoded = safeDecode {
+            decodePhoto(source, photo, targetMaxPx = maxOf(boxW, boxH), minPreviewPx = 1200, rgb565 = false, ticket = ticket)
+        } ?: return null
+        val bmp = safeDecode { fitInto(decoded, boxW, boxH) } ?: decoded
+        cullCache.insert(bmp, key, bmp.allocationByteCount)
+        val took = SystemClock.elapsedRealtime() - started
+        // Only what was slow to make is worth keeping on disk (embedded previews decode in tens of ms).
+        if (took > 250) writeJpeg(bmp, diskFile, 90)
+        storeThumbnailFrom(cacheKey(source.rootUri, photo), bmp)
+        Log.d("RawBoyCull", "${photo.fileName}: ${bmp.width}x${bmp.height} in $took ms${if (ticket.priority == DecodePriority.PREFETCH) " (prefetch)" else ""}")
+        return bmp
+    }
+
+    private fun cullKey(source: PhotoSource, photo: PhotoWithCull): String {
+        val metrics = context.resources.displayMetrics
+        return "${cacheKey(source.rootUri, photo)}@cull${metrics.widthPixels.coerceAtLeast(320)}x${metrics.heightPixels.coerceAtLeast(320)}"
+    }
+
+    /** Keeps the disk copies of slow culling pictures under ~300 MB, oldest used first. */
+    private fun trimCullDir() {
+        val files = cullDir.listFiles() ?: return
+        var total = files.sumOf { it.length() }
+        if (total <= 300L * 1024 * 1024) return
+        for (f in files.sortedBy { it.lastModified() }) {
+            if (total <= 200L * 1024 * 1024) break
+            total -= f.length()
+            f.delete()
         }
     }
 
     /** True when the culling picture for [photo] is already in memory (for the timing log). */
-    fun hasCullBitmap(source: PhotoSource, photo: PhotoWithCull): Boolean {
-        val metrics = context.resources.displayMetrics
-        return cullCache.value("${cacheKey(source.rootUri, photo)}@cull${metrics.widthPixels}x${metrics.heightPixels}") != null
-    }
+    fun hasCullBitmap(source: PhotoSource, photo: PhotoWithCull): Boolean =
+        cullCache.value(cullKey(source, photo)) != null
 
     private fun fitInto(bitmap: Bitmap, boxW: Int, boxH: Int): Bitmap {
         val scale = minOf(boxW.toFloat() / bitmap.width, boxH.toFloat() / bitmap.height)
@@ -178,7 +284,10 @@ class ImageRepository(private val context: Context) {
     ): Bitmap? = withContext(Dispatchers.IO) {
         viewerGate.withPermit {
             safeDecode {
-                decodePhoto(source, photo, targetMaxPx = maxPx, minPreviewPx = 2560, rgb565 = false)
+                decodePhoto(
+                    source, photo, targetMaxPx = maxPx, minPreviewPx = 2560, rgb565 = false,
+                    ticket = DecodeScheduler.Ticket(DecodePriority.SCREEN),
+                )
             }
         }
     }
@@ -234,6 +343,8 @@ class ImageRepository(private val context: Context) {
     private inline fun safeDecode(block: () -> Bitmap?): Bitmap? =
         try {
             block()
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: OutOfMemoryError) {
             clearMemory()
             null
@@ -253,12 +364,13 @@ class ImageRepository(private val context: Context) {
         return null
     }
 
-    private fun decodePhoto(
+    private suspend fun decodePhoto(
         source: PhotoSource,
         photo: PhotoWithCull,
         targetMaxPx: Int,
         minPreviewPx: Int,
         rgb565: Boolean,
+        ticket: DecodeScheduler.Ticket,
     ): Bitmap? {
         val type = PhotoFileType.of(photo.fileName)
         if (type == PhotoFileType.VIDEO) {
@@ -267,13 +379,13 @@ class ImageRepository(private val context: Context) {
         if (type == PhotoFileType.RAW) {
             // #3 If RAW + JPEG pair exists, decode the paired JPEG for preview (20x faster than demosaicing).
             pairedDisplayDocId(photo)?.let { jpegDocId ->
-                decodeViaImageDecoder(source, jpegDocId, targetMaxPx)?.let { return it }
+                fastGate.withPermit { decodeViaImageDecoder(source, jpegDocId, targetMaxPx) }?.let { return it }
             }
 
             var smallFallback: Pair<ByteArray, Int>? = null
             var rawRgbThumb: app.rawboy.viewer.core.RawRgbThumbnail? = null
             var rawOrientation = 0
-            source.openByteSource(photo.docId, photo.size)?.use { bs ->
+            fastGate.withPermit { source.openByteSource(photo.docId, photo.size)?.use { bs ->
                 val preview = EmbeddedPreviews.find(bs)
                 if (preview != null) {
                     rawOrientation = preview.rawOrientation
@@ -290,7 +402,8 @@ class ImageRepository(private val context: Context) {
                     }
                     rawOrientation = rawRgbThumb?.orientation ?: EmbeddedPreviews.rawOrientation(bs)
                 }
-            }
+                Unit
+            } }
             if (rawRgbThumb != null && rgb565) {
                 decodeRawRgbThumbnail(rawRgbThumb!!)?.let { return it }
             }
@@ -299,7 +412,7 @@ class ImageRepository(private val context: Context) {
             }
             // Fallback for phone DNGs without a large embedded JPEG: Android ImageDecoder
             // Note: Android's ImageDecoder/SkRawCodec does NOT apply TIFF IFD0 Orientation to DNGs.
-            val decoded = decodeViaImageDecoder(source, photo.docId, targetMaxPx)
+            val decoded = slowDecodes.run(ticket) { decodeViaImageDecoder(source, photo.docId, targetMaxPx) }
             if (decoded != null) {
                 val ori = if (rawOrientation > 1) {
                     rawOrientation

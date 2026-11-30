@@ -105,8 +105,11 @@ import app.rawboy.viewer.core.CullScope
 import app.rawboy.viewer.core.CullSwipe
 import app.rawboy.viewer.core.Flag
 import app.rawboy.viewer.data.PhotoWithCull
+import app.rawboy.viewer.imaging.DecodePriority
 import app.rawboy.viewer.imaging.ImageRepository
 import app.rawboy.viewer.sources.PhotoSource
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
@@ -563,7 +566,16 @@ private fun CullCard(
         val started = SystemClock.elapsedRealtime()
         val ready = images.hasCullBitmap(photoSource, photo)
         if (!ready) value = images.peekThumbnail(photoSource, photo)
-        images.loadCullBitmap(photoSource, photo)?.let { value = it }
+        coroutineScope {
+            val sharp = async { images.loadCullBitmap(photoSource, photo) }
+            if (!ready && value == null) {
+                // No thumbnail yet (the grid never reached it): a small quick one beats a spinner while the big one decodes.
+                images.loadThumbnail(photoSource, photo, maxPx = 512, priority = DecodePriority.SCREEN)?.let {
+                    if (!sharp.isCompleted) value = it
+                }
+            }
+            sharp.await()?.let { value = it }
+        }
         if (!ready) Log.d("RawBoyCull", "${photo.fileName}: waited ${SystemClock.elapsedRealtime() - started} ms for the sharp picture")
     }
     var full by remember(photo.id) { mutableStateOf<Bitmap?>(null) }

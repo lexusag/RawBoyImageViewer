@@ -704,8 +704,9 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
         val current = session.current?.let { byId[it] }
         prefetchJob?.cancel()
         prefetchJob = viewModelScope.launch(Dispatchers.IO) {
-            current?.let { images.loadCullBitmap(saf, it) }
             coroutineScope {
+                // The photo on screen and its neighbours at once: the decoder serves the nearest first.
+                current?.let { launch { images.loadCullBitmap(saf, it) } }
                 order.mapNotNull { i -> byId[session.ids[i]] }
                     .map { p -> async { images.loadCullBitmap(saf, p, isPrefetch = true) } }
                     .awaitAll()
