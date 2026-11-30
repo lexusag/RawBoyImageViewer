@@ -141,7 +141,7 @@ class MainActivity : ComponentActivity() {
                         onToggleSelectFolder = viewModel::toggleSelectFolder,
                         onSetFilter = viewModel::setFilter,
                         onSetMinStars = viewModel::setMinStars,
-                        onToggleSort = viewModel::toggleSort,
+                        onSetSortOrder = viewModel::setSortOrder,
                         onRefresh = viewModel::refreshFolder,
                         onRateSelected = { s -> viewModel.ratePhotos(state.selectedIds.toList(), s) },
                         onFlagSelected = { f -> viewModel.flagPhotos(state.selectedIds.toList(), f) },

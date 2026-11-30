@@ -175,7 +175,7 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             settings.prefs.collect { prefs ->
                 _state.update { s ->
-                    val sorted = sortAndFilter(s.allPhotos, s.filter, s.minStars, prefs.sort, prefs.groupBySubfolders)
+                    val sorted = sortAndFilter(s.allPhotos, s.filter, s.minStars, prefs.sort, prefs.groupBySubfolders, prefs.sortDescending)
                     s.copy(prefs = prefs, visiblePhotos = sorted)
                 }
             }
@@ -320,7 +320,7 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
                 val unsynced = photos.count { it.needsXmpWrite }
                 val binned = withContext(Dispatchers.IO) { photoDao.countBinnedForSource(sourceId) }
                 _state.update { s ->
-                    val visible = sortAndFilter(photos, s.filter, s.minStars, s.prefs.sort)
+                    val visible = sortAndFilter(photos, s.filter, s.minStars, s.prefs.sort, descending = s.prefs.sortDescending)
                     s.copy(
                         allPhotos = photos,
                         visiblePhotos = visible,
@@ -445,20 +445,19 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setFilter(filter: FlagFilter) {
         _state.update { s ->
-            s.copy(filter = filter, visiblePhotos = sortAndFilter(s.allPhotos, filter, s.minStars, s.prefs.sort))
+            s.copy(filter = filter, visiblePhotos = sortAndFilter(s.allPhotos, filter, s.minStars, s.prefs.sort, descending = s.prefs.sortDescending))
         }
     }
 
     fun setMinStars(minStars: Int) {
         val next = if (_state.value.minStars == minStars) 0 else minStars
         _state.update { s ->
-            s.copy(minStars = next, visiblePhotos = sortAndFilter(s.allPhotos, s.filter, next, s.prefs.sort))
+            s.copy(minStars = next, visiblePhotos = sortAndFilter(s.allPhotos, s.filter, next, s.prefs.sort, descending = s.prefs.sortDescending))
         }
     }
 
-    fun toggleSort() {
-        val next = if (_state.value.prefs.sort == PhotoSort.DATE) PhotoSort.NAME else PhotoSort.DATE
-        viewModelScope.launch { settings.setSort(next) }
+    fun setSortOrder(sort: PhotoSort, descending: Boolean) {
+        viewModelScope.launch { settings.setSortOrder(sort, descending) }
     }
 
     fun openViewer(photoId: Long) {
@@ -574,7 +573,7 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Photos a culling session over [scope] would go through, in the grid's order (videos left out). */
     fun cullCandidates(scope: CullScope, s: ViewerUiState = _state.value): List<PhotoWithCull> =
-        sortAndFilter(s.allPhotos, FlagFilter.ALL, 0, s.prefs.sort)
+        sortAndFilter(s.allPhotos, FlagFilter.ALL, 0, s.prefs.sort, descending = s.prefs.sortDescending)
             .filter { PhotoFileType.of(it.fileName) != PhotoFileType.VIDEO }
             .filter { scope.includes(Rating(it.effectiveStars, Flag.fromDb(it.effectiveFlag))) }
 
@@ -966,8 +965,9 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
         minStars: Int,
         sort: PhotoSort,
         groupBySubfolders: Boolean = _state.value.prefs.groupBySubfolders,
+        descending: Boolean = _state.value.prefs.sortDescending,
     ): List<PhotoWithCull> {
-        val cmp = PhotoOrder.comparator(sort, newestFirst = true)
+        val cmp = PhotoOrder.directedComparator(sort, descending)
         return photos
             .filter { filter.passes(Rating(it.effectiveStars, Flag.fromDb(it.effectiveFlag)), minStars) }
             .sortedWith { a, b ->

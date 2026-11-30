@@ -28,6 +28,8 @@ data class ViewerPrefs(
     val defaultFolderUri: String? = null,
     val startupMode: StartupMode = StartupMode.LAST,
     val sort: PhotoSort = PhotoSort.DATE,
+    /** Explicit direction; null = the sort's default (date newest first, name A to Z). */
+    val sortDescendingChoice: Boolean? = null,
     val groupBySubfolders: Boolean = true,
     val autoAdvanceAfterRating: Boolean = true,
     val writeXmpBeforeSend: Boolean = false,
@@ -35,7 +37,9 @@ data class ViewerPrefs(
     val enableBinOption: Boolean = true,
     val lastAutoMode: String = "looks",
     val cullVolumeKeys: Boolean = true,
-)
+) {
+    val sortDescending: Boolean get() = sortDescendingChoice ?: (sort == PhotoSort.DATE)
+}
 
 class ViewerSettings(private val context: Context) {
     private object Keys {
@@ -43,6 +47,7 @@ class ViewerSettings(private val context: Context) {
         val DEFAULT_FOLDER = stringPreferencesKey("default_folder_uri")
         val STARTUP_MODE = stringPreferencesKey("startup_mode")
         val SORT = stringPreferencesKey("sort")
+        val SORT_DESC = booleanPreferencesKey("sort_descending")
         val GROUP_BY_SUBFOLDERS = booleanPreferencesKey("group_by_subfolders")
         val AUTO_ADVANCE = booleanPreferencesKey("auto_advance")
         val WRITE_XMP_BEFORE_SEND = booleanPreferencesKey("write_xmp_before_send")
@@ -58,6 +63,7 @@ class ViewerSettings(private val context: Context) {
             defaultFolderUri = p[Keys.DEFAULT_FOLDER],
             startupMode = StartupMode.fromRaw(p[Keys.STARTUP_MODE]),
             sort = PhotoSort.fromRaw(p[Keys.SORT]),
+            sortDescendingChoice = p[Keys.SORT_DESC],
             groupBySubfolders = p[Keys.GROUP_BY_SUBFOLDERS] ?: true,
             autoAdvanceAfterRating = p[Keys.AUTO_ADVANCE] ?: true,
             writeXmpBeforeSend = p[Keys.WRITE_XMP_BEFORE_SEND] ?: false,
@@ -78,6 +84,10 @@ class ViewerSettings(private val context: Context) {
 
     suspend fun setStartupMode(mode: StartupMode) = context.dataStore.edit { it[Keys.STARTUP_MODE] = mode.raw }
     suspend fun setSort(sort: PhotoSort) = context.dataStore.edit { it[Keys.SORT] = sort.raw }
+    suspend fun setSortOrder(sort: PhotoSort, descending: Boolean) = context.dataStore.edit {
+        it[Keys.SORT] = sort.raw
+        it[Keys.SORT_DESC] = descending
+    }
     suspend fun setGroupBySubfolders(v: Boolean) = context.dataStore.edit { it[Keys.GROUP_BY_SUBFOLDERS] = v }
     suspend fun setAutoAdvance(v: Boolean) = context.dataStore.edit { it[Keys.AUTO_ADVANCE] = v }
     suspend fun setWriteXmpBeforeSend(v: Boolean) = context.dataStore.edit { it[Keys.WRITE_XMP_BEFORE_SEND] = v }

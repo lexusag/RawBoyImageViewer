@@ -126,7 +126,7 @@ fun BrowserScreen(
     onToggleSelectFolder: (String) -> Unit,
     onSetFilter: (FlagFilter) -> Unit,
     onSetMinStars: (Int) -> Unit,
-    onToggleSort: () -> Unit,
+    onSetSortOrder: (PhotoSort, Boolean) -> Unit,
     onRefresh: () -> Unit,
     onRateSelected: (Int) -> Unit,
     onFlagSelected: (Flag?) -> Unit,
@@ -158,6 +158,7 @@ fun BrowserScreen(
     }
     var menuExpanded by remember { mutableStateOf(false) }
     var cullMenuExpanded by remember { mutableStateOf(false) }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = DarkroomColours.InkBlack,
@@ -195,7 +196,7 @@ fun BrowserScreen(
                             )
                             if (state.activeSource != null) {
                                 Text(
-                                    "${state.visiblePhotos.size} of ${state.allPhotos.size} · ${if (state.prefs.sort == PhotoSort.DATE) "Date" else "Name"}",
+                                    "${state.visiblePhotos.size} of ${state.allPhotos.size} · ${sortLabel(state.prefs.sort, state.prefs.sortDescending)}",
                                     fontSize = 11.sp,
                                     color = DarkroomColours.AshMuted,
                                 )
@@ -245,8 +246,25 @@ fun BrowserScreen(
                                 Icon(Icons.Default.Undo, contentDescription = "Undo")
                             }
                         }
-                        IconButton(onClick = onToggleSort) {
-                            Icon(Icons.Default.Sort, contentDescription = "Sort")
+                        Box {
+                            IconButton(onClick = { sortMenuExpanded = true }) {
+                                Icon(Icons.Default.Sort, contentDescription = "Sort")
+                            }
+                            DropdownMenu(
+                                expanded = sortMenuExpanded,
+                                onDismissRequest = { sortMenuExpanded = false },
+                            ) {
+                                for ((sort, descending) in SORT_CHOICES) {
+                                    val selected = state.prefs.sort == sort && state.prefs.sortDescending == descending
+                                    DropdownMenuItem(
+                                        text = { Text(sortLabel(sort, descending) + if (selected) "  ✓" else "") },
+                                        onClick = {
+                                            sortMenuExpanded = false
+                                            onSetSortOrder(sort, descending)
+                                        },
+                                    )
+                                }
+                            }
                         }
                         IconButton(onClick = onRefresh) {
                             Icon(Icons.Default.Refresh, contentDescription = "Reload folder")
@@ -941,4 +959,16 @@ private fun EmptyFolderState(
             }
         }
     }
+}
+
+private val SORT_CHOICES = listOf(
+    PhotoSort.DATE to true,
+    PhotoSort.DATE to false,
+    PhotoSort.NAME to false,
+    PhotoSort.NAME to true,
+)
+
+private fun sortLabel(sort: PhotoSort, descending: Boolean): String = when (sort) {
+    PhotoSort.DATE -> if (descending) "Date, newest first" else "Date, oldest first"
+    PhotoSort.NAME -> if (descending) "Name, Z to A" else "Name, A to Z"
 }
