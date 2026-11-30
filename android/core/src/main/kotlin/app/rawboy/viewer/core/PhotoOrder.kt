@@ -77,6 +77,44 @@ object PhotoOrder {
         }
     }
 
+    /**
+     * Order for [sort] in either direction. Date: ascending is oldest first, descending newest first;
+     * undated photos are last either way, ties by name A to Z. Name: ascending A to Z, descending Z to A;
+     * ties by date in the same direction.
+     */
+    fun comparator(sort: PhotoSort, descending: Boolean): Comparator<Pair<String?, String>> {
+        if (sort == PhotoSort.DATE) {
+            if (descending) return comparator(sort, newestFirst = true)
+            return Comparator { a, b ->
+                val da = a.first
+                val db = b.first
+                when {
+                    da != null && db != null && da != db -> da.compareTo(db)
+                    da == null && db != null -> 1
+                    da != null && db == null -> -1
+                    else -> compareNames(a.second, b.second)
+                }
+            }
+        }
+        val ascending = comparator(sort)
+        return if (descending) {
+            Comparator { a, b ->
+                val byName = compareNames(b.second, a.second)
+                if (byName != 0) return@Comparator byName
+                val da = a.first
+                val db = b.first
+                when {
+                    da != null && db != null -> db.compareTo(da)
+                    da == null && db != null -> 1
+                    da != null && db == null -> -1
+                    else -> 0
+                }
+            }
+        } else {
+            ascending
+        }
+    }
+
     /** The photo to show when [previous] (at [index], [current]) becomes [remaining]. */
     fun nextAfterRemoval(previous: List<String>, remaining: List<String>, current: String?, index: Int): String? {
         if (remaining.isEmpty()) return null

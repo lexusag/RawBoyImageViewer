@@ -66,6 +66,17 @@ class CoreTests {
         val byName = shots.sortedWith(PhotoOrder.comparator(PhotoSort.NAME, newestFirst = true)).map { it.second }
         assertEquals(listOf("A.ARW", "A.ARW", "B.ARW", "C.ARW"), byName)
 
+        assertEquals("2026:01:01 10:00:00", shots.sortedWith(PhotoOrder.comparator(PhotoSort.DATE, false)).first().first)
+        assertEquals(null, shots.sortedWith(PhotoOrder.comparator(PhotoSort.DATE, false)).last().first)
+        assertEquals(
+            listOf("C.ARW", "B.ARW", "A.ARW", "A.ARW"),
+            shots.sortedWith(PhotoOrder.comparator(PhotoSort.NAME, true)).map { it.second },
+        )
+        assertEquals(
+            shots.sortedWith(PhotoOrder.comparator(PhotoSort.DATE, newestFirst = true)),
+            shots.sortedWith(PhotoOrder.comparator(PhotoSort.DATE, true)),
+        )
+
         val rated = Rating.withStars(listOf(Rating(stars = 0, flag = Flag.REJECT)), 3)
         assertEquals(listOf(Rating(stars = 3, flag = null)), rated)
         assertEquals(listOf(Rating(stars = 0, flag = null)), Rating.withStars(rated, 3))

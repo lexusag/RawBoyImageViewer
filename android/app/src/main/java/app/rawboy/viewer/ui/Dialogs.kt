@@ -327,7 +327,7 @@ fun HelpDialog(
                         "Open folder" to "Tap the folder icon to pick any folder (internal storage, SD card, USB reader). Opens Pictures & DCIM by default; change in Settings.",
                         "Subfolders" to "Tap a subfolder header to fold or unfold it. Long-press a header to select or deselect the whole subfolder. The current folder stays pinned while scrolling.",
                         "Multi-select" to "Long-press a photo, then tap others to add or remove. Press Back to clear.",
-                        "Filter & sort" to "Filter by All, Picks, Unflagged, Rejects and minimum stars. Tap the sort icon for capture date or name.",
+                        "Filter & sort" to "Filter by All, Picks, Unflagged, Rejects and minimum stars. Tap the sort icon for capture date or name, each in either direction.",
                     ),
                 )
                 HorizontalDivider(color = DarkroomColours.Hairline)
