@@ -967,7 +967,7 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
         groupBySubfolders: Boolean = _state.value.prefs.groupBySubfolders,
         descending: Boolean = _state.value.prefs.sortDescending,
     ): List<PhotoWithCull> {
-        val cmp = PhotoOrder.comparator(sort, descending)
+        val cmp = PhotoOrder.directedComparator(sort, descending)
         return photos
             .filter { filter.passes(Rating(it.effectiveStars, Flag.fromDb(it.effectiveFlag)), minStars) }
             .sortedWith { a, b ->

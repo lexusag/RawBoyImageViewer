@@ -82,7 +82,7 @@ object PhotoOrder {
      * undated photos are last either way, ties by name A to Z. Name: ascending A to Z, descending Z to A;
      * ties by date in the same direction.
      */
-    fun comparator(sort: PhotoSort, descending: Boolean): Comparator<Pair<String?, String>> {
+    fun directedComparator(sort: PhotoSort, descending: Boolean): Comparator<Pair<String?, String>> {
         if (sort == PhotoSort.DATE) {
             if (descending) return comparator(sort, newestFirst = true)
             return Comparator { a, b ->
