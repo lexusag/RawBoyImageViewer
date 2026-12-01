@@ -77,7 +77,7 @@ show up by themselves (⌘R reloads by hand).
 Opening a photo from Finder goes straight to the viewer, which fills the screen.
 
 **⌘/ or ?** (or the ? button in the browser toolbar) shows every key, with the app's version and build on top (also a disabled line at the top of the Help menu; the standard About panel is in the app menu). **Settings** (⌘,): open the last folder at launch, interface size (85-150%, browser window), what the mouse wheel does, slideshow
-speed, real preview, next photo after rating, the external editor, the export folder, the thumbnail cache.
+speed, real preview, next photo after rating, the external editor, the export folder, the thumbnail cache (its size limit, 250 MB to 10 GB, 1 GB at first; trimmed at launch and as it grows; Clear).
 
 Move the pointer to an edge and rest it there for a moment: the **left** edge shows actions, the **right** edge the
 photo's details (its histogram, exposure, camera and lens, file, colour profile, location, credits), the **top** edge the folder's filmstrip (the mouse wheel scrolls it sideways). A panel goes away when the pointer leaves it; its pin keeps

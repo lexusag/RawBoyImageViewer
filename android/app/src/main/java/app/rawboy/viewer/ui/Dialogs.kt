@@ -23,6 +23,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.rawboy.viewer.core.ExifFormat
+import app.rawboy.viewer.data.CACHE_SIZES_MB
 import app.rawboy.viewer.data.StartupMode
 import app.rawboy.viewer.data.ViewerPrefs
 import app.rawboy.viewer.handoff.AutoImportMode
@@ -211,8 +214,16 @@ fun SettingsDialog(
     onIncludeJpegs: (Boolean) -> Unit,
     onEnableBin: (Boolean) -> Unit,
     onCullVolumeKeys: (Boolean) -> Unit,
+    onThumbnailCacheMb: (Int) -> Unit,
+    cacheBytes: suspend () -> Long,
+    onClearCache: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var cacheSize by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(prefs.thumbnailCacheMb) {
+        kotlinx.coroutines.delay(300)
+        cacheSize = cacheBytes()
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = DarkroomColours.GraphiteSurface,
@@ -251,6 +262,29 @@ fun SettingsDialog(
                 SettingToggle("Include paired JPEGs in batches", prefs.includeJpegsInBatch, onIncludeJpegs)
                 SettingToggle("Enable _bin option for rejects", prefs.enableBinOption, onEnableBin)
                 SettingToggle("Volume keys cull (up = pick, down = reject)", prefs.cullVolumeKeys, onCullVolumeKeys)
+                Text(
+                    "Thumbnail cache limit" + (cacheSize?.let { " · now ${ExifFormat.fileSize(it)}" } ?: ""),
+                    color = DarkroomColours.AshMuted,
+                    fontSize = 12.sp,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (mb in CACHE_SIZES_MB) {
+                        FilterChip(
+                            selected = prefs.thumbnailCacheMb == mb,
+                            onClick = { onThumbnailCacheMb(mb) },
+                            label = { Text(if (mb >= 1000) "${mb / 1000} GB" else "$mb MB", fontSize = 11.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = DarkroomColours.SafelightAmber,
+                                selectedLabelColor = DarkroomColours.AmberInk,
+                                containerColor = DarkroomColours.GraphiteRaised,
+                                labelColor = DarkroomColours.PaperWhite,
+                            ),
+                        )
+                    }
+                }
+                TextButton(onClick = { onClearCache(); cacheSize = 0 }) {
+                    Text("Clear thumbnail cache", color = DarkroomColours.SafelightAmber, fontSize = 12.sp)
+                }
             }
         },
         confirmButton = {

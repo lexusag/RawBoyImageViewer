@@ -182,6 +182,7 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
         }
         viewModelScope.launch {
             val prefs = settings.prefs.first()
+            images.setThumbnailLimit(prefs.thumbnailCacheMb)
             _state.update { it.copy(prefs = prefs, prefsLoaded = true) }
             when (prefs.startupMode) {
                 StartupMode.CUSTOM -> {
@@ -955,6 +956,16 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
     fun setIncludeJpegsInBatch(v: Boolean) = viewModelScope.launch { settings.setIncludeJpegsInBatch(v) }
     fun setEnableBin(v: Boolean) = viewModelScope.launch { settings.setEnableBin(v) }
     fun setCullVolumeKeys(v: Boolean) = viewModelScope.launch { settings.setCullVolumeKeys(v) }
+
+    fun setThumbnailCacheMb(mb: Int) {
+        images.setThumbnailLimit(mb)
+        viewModelScope.launch { settings.setThumbnailCacheMb(mb) }
+    }
+
+    /** Bytes the thumbnails take on disk (read off the main thread). */
+    suspend fun thumbnailCacheBytes(): Long = withContext(Dispatchers.IO) { images.thumbnailCacheBytes() }
+
+    fun clearThumbnails() = images.clearThumbnails()
 
     fun clearStatus() = _state.update { it.copy(statusMessage = null) }
     private fun showStatus(msg: String) = _state.update { it.copy(statusMessage = msg) }

@@ -37,6 +37,7 @@ public final class AppModel {
 
     public init(options: ViewerOptions = ViewerOptions()) {
         FileLimits.raise()
+        SettingsKeys.applyCacheLimit()
         let box = ViewerOptionsBox(options)
         optionsBox = box
         browser = BrowserModel(culling: culling)
