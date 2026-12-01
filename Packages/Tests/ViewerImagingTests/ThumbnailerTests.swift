@@ -136,6 +136,21 @@ struct ThumbnailStoreTests {
         disk.trim()
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 1)
     }
+
+    @Test func diskCacheLimitCanChange() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let disk = DiskThumbnailCache(folder: folder, limit: 1_000_000)
+        for name in ["a", "b", "c"] {
+            FileManager.default.createFile(
+                atPath: folder.appendingPathComponent(name + ".jpg").path, contents: Data([1, 2]))
+        }
+        disk.trim()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 3)
+        disk.limit = 3
+        disk.trim()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 1)
+    }
 }
 
 struct PhotoMetadataTests {

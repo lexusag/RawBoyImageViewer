@@ -12,6 +12,22 @@ enum SettingsKeys {
     static let editorPath = "files.editorPath"
     static let uiScale = "app.uiScale"
     static let uiScales: [Double] = [0.85, 1, 1.15, 1.3, 1.5]
+    static let cacheLimitMB = "cache.limitMB"
+    /// The choices for the thumbnail cache's size, in MB.
+    static let cacheLimits: [Double] = [250, 500, 1000, 2000, 5000, 10000]
+
+    /// How many bytes the thumbnail cache may take (1 GB unless chosen).
+    static var cacheLimitBytes: Int64 {
+        let mb = ViewerSettings.current.double(forKey: cacheLimitMB)
+        return Int64(mb >= 50 ? mb : 1000) * 1_000_000
+    }
+
+    /// Applies the chosen size to the disk cache and trims it, off the main thread.
+    static func applyCacheLimit() {
+        guard let cache = DiskThumbnailCache.shared else { return }
+        cache.limit = cacheLimitBytes
+        DispatchQueue.global(qos: .utility).async { cache.trim() }
+    }
 
     /// Size of the browser's interface, 1 = as designed.
     static var interfaceScale: Double {
@@ -39,6 +55,7 @@ struct SettingsView: View {
     @ViewerSetting(CullingStore.Keys.trashNotice) private var trashNoticeShown = false
     @ViewerSetting(CullingStore.Keys.trashPhotosWithoutAsking) private var trashPhotosWithoutAsking =
         false
+    @ViewerSetting(SettingsKeys.cacheLimitMB) private var cacheLimitMB = 1000.0
     @State private var cacheSize: Int64 = 0
     @State private var sendApps = SendToApps.apps
     @State private var autoUpdate = ViewerHost.updater?.checksAutomatically ?? false
@@ -51,6 +68,15 @@ struct SettingsView: View {
                 }
                 Toggle("Open the last folder at launch", isOn: $openLastFolder)
                 Toggle("Show what is inside folder tiles (needs the Folder button on)", isOn: $folderContents)
+                Picker("Thumbnail cache limit", selection: $cacheLimitMB) {
+                    ForEach(SettingsKeys.cacheLimits, id: \.self) {
+                        Text(ByteCountFormatter.string(fromByteCount: Int64($0) * 1_000_000, countStyle: .file)).tag($0)
+                    }
+                }
+                .onChange(of: cacheLimitMB) {
+                    SettingsKeys.applyCacheLimit()
+                    Task { cacheSize = await Task.detached { DiskThumbnailCache.shared?.size ?? 0 }.value }
+                }
                 LabeledContent("Thumbnail cache") {
                     HStack {
                         Text(ByteCountFormatter.string(fromByteCount: cacheSize, countStyle: .file))

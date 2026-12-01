@@ -3,6 +3,7 @@ package app.rawboy.viewer.data
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -23,6 +24,11 @@ enum class StartupMode(val raw: String, val label: String) {
     }
 }
 
+const val DEFAULT_CACHE_MB = 300
+
+/** The choices for the thumbnail cache's size, in MB. */
+val CACHE_SIZES_MB = listOf(100, 300, 600, 1000, 2000)
+
 data class ViewerPrefs(
     val lastFolderUri: String? = null,
     val defaultFolderUri: String? = null,
@@ -37,6 +43,8 @@ data class ViewerPrefs(
     val enableBinOption: Boolean = true,
     val lastAutoMode: String = "looks",
     val cullVolumeKeys: Boolean = true,
+    /** How many MB the grid thumbnails may take on disk. */
+    val thumbnailCacheMb: Int = DEFAULT_CACHE_MB,
 ) {
     val sortDescending: Boolean get() = sortDescendingChoice ?: (sort == PhotoSort.DATE)
 }
@@ -55,6 +63,7 @@ class ViewerSettings(private val context: Context) {
         val ENABLE_BIN = booleanPreferencesKey("enable_bin")
         val LAST_AUTO_MODE = stringPreferencesKey("last_auto_mode")
         val CULL_VOLUME_KEYS = booleanPreferencesKey("cull_volume_keys")
+        val THUMBNAIL_CACHE_MB = intPreferencesKey("thumbnail_cache_mb")
     }
 
     val prefs: Flow<ViewerPrefs> = context.dataStore.data.map { p ->
@@ -71,6 +80,7 @@ class ViewerSettings(private val context: Context) {
             enableBinOption = p[Keys.ENABLE_BIN] ?: true,
             lastAutoMode = p[Keys.LAST_AUTO_MODE] ?: "looks",
             cullVolumeKeys = p[Keys.CULL_VOLUME_KEYS] ?: true,
+            thumbnailCacheMb = p[Keys.THUMBNAIL_CACHE_MB] ?: DEFAULT_CACHE_MB,
         )
     }
 
@@ -104,6 +114,7 @@ class ViewerSettings(private val context: Context) {
         if (photoId == null) it.remove(key) else it[key] = photoId
     }
 
+    suspend fun setThumbnailCacheMb(mb: Int) = context.dataStore.edit { it[Keys.THUMBNAIL_CACHE_MB] = mb }
     suspend fun setCullVolumeKeys(v: Boolean) = context.dataStore.edit { it[Keys.CULL_VOLUME_KEYS] = v }
     suspend fun setLastAutoMode(mode: String) = context.dataStore.edit { it[Keys.LAST_AUTO_MODE] = mode }
 }

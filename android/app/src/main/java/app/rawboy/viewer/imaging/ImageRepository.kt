@@ -75,8 +75,40 @@ class ImageRepository(private val context: Context) {
     // One decode per photo: the screen asking for what look-ahead already started joins it instead of starting again.
     private val cullJobs = HashMap<String, CullJob>()
 
+    // Disk space the grid thumbnails may take (Settings); the culling pictures keep their own fixed share.
+    @Volatile private var thumbLimitBytes = 300L * 1024 * 1024
+    private val thumbWrites = java.util.concurrent.atomic.AtomicInteger()
+
     init {
         scope.launch { trimCullDir() }
+    }
+
+    /** Sets how much disk the thumbnails may take and trims them to it now, oldest used first. */
+    fun setThumbnailLimit(megabytes: Int) {
+        thumbLimitBytes = megabytes.toLong() * 1024 * 1024
+        scope.launch { trimThumbDir() }
+    }
+
+    /** Bytes the thumbnails take on disk. */
+    fun thumbnailCacheBytes(): Long = thumbDir.listFiles()?.sumOf { it.length() } ?: 0L
+
+    /** Deletes every thumbnail on disk (they are made again as needed). */
+    fun clearThumbnails() {
+        thumbCache.removeAll()
+        scope.launch { thumbDir.listFiles()?.forEach { it.delete() } }
+    }
+
+    private fun trimThumbDir() {
+        val files = thumbDir.listFiles() ?: return
+        var total = files.sumOf { it.length() }
+        if (total <= thumbLimitBytes) return
+        // Down to 90 % of the limit, so a full cache isn't trimmed again by the next few thumbnails.
+        val target = thumbLimitBytes * 9 / 10
+        for (f in files.sortedBy { it.lastModified() }) {
+            if (total <= target) break
+            total -= f.length()
+            f.delete()
+        }
     }
 
     /** Instant (0 ms) check for an already-cached grid thumbnail to show while full-res decodes. */
@@ -86,6 +118,7 @@ class ImageRepository(private val context: Context) {
         return withContext(Dispatchers.IO) {
             val diskFile = File(thumbDir, "$key.jpg")
             if (!diskFile.exists()) return@withContext null
+            diskFile.setLastModified(System.currentTimeMillis())
             val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }
             runCatching { BitmapFactory.decodeFile(diskFile.absolutePath, opts) }.getOrNull()?.also { bmp ->
                 thumbCache.insert(bmp, key, bmp.allocationByteCount)
@@ -105,6 +138,7 @@ class ImageRepository(private val context: Context) {
 
             val diskFile = File(thumbDir, "$key.jpg")
             if (diskFile.exists()) {
+                diskFile.setLastModified(System.currentTimeMillis())
                 val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }
                 runCatching { BitmapFactory.decodeFile(diskFile.absolutePath, opts) }.getOrNull()?.let { bmp ->
                     thumbCache.insert(bmp, key, bmp.allocationByteCount)
@@ -152,6 +186,7 @@ class ImageRepository(private val context: Context) {
             FileOutputStream(tmp).use { out -> bmp.compress(Bitmap.CompressFormat.JPEG, quality, out) }
             if (!tmp.renameTo(file)) tmp.delete()
         }
+        if (file.parentFile == thumbDir && thumbWrites.incrementAndGet() % 100 == 0) scope.launch { trimThumbDir() }
     }
 
     suspend fun loadViewerBitmap(

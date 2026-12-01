@@ -136,8 +136,9 @@ public enum EmbeddedJPEG {
 }
 
 /// Thumbnails on disk (`~/Library/Caches/RawBoy Viewer/Thumbnails`), as JPEG, keyed by the file's path, size and
-/// modified date, so a changed file gets a new one. Trimmed to [limit] bytes, oldest first.
-public final class DiskThumbnailCache: Sendable {
+/// modified date, so a changed file gets a new one. Trimmed to [limit] bytes, oldest first: by `trim()`, and by
+/// itself after every `trimEvery` writes.
+public final class DiskThumbnailCache: @unchecked Sendable {
     public static let shared: DiskThumbnailCache? = {
         guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
             return nil
@@ -146,11 +147,21 @@ public final class DiskThumbnailCache: Sendable {
     }()
 
     public let folder: URL
-    public let limit: Int64
+    private let lock = NSLock()
+    private var storedLimit: Int64
+    private var writes = 0
+    /// Writes between two automatic trims.
+    static let trimEvery = 200
+
+    /// The most bytes the cache keeps; changeable (Settings).
+    public var limit: Int64 {
+        get { lock.withLock { storedLimit } }
+        set { lock.withLock { storedLimit = max(0, newValue) } }
+    }
 
     public init(folder: URL, limit: Int64 = 1_000_000_000) {
         self.folder = folder
-        self.limit = limit
+        self.storedLimit = limit
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
@@ -179,6 +190,11 @@ public final class DiskThumbnailCache: Sendable {
         else { return }
         CGImageDestinationAddImage(dest, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
         CGImageDestinationFinalize(dest)
+        let due = lock.withLock { () -> Bool in
+            writes += 1
+            return writes % Self.trimEvery == 0
+        }
+        if due { DispatchQueue.global(qos: .utility).async { self.trim() } }
     }
 
     /// The bytes the cache takes.
@@ -206,6 +222,7 @@ public final class DiskThumbnailCache: Sendable {
             guard let v = try? url.resourceValues(forKeys: Set(keys)) else { return nil }
             return (url, Int64(v.fileSize ?? 0), v.contentModificationDate ?? .distantPast)
         }
+        let limit = self.limit
         var total = entries.reduce(0) { $0 + $1.1 }
         guard total > limit else { return }
         entries.sort { $0.2 < $1.2 }

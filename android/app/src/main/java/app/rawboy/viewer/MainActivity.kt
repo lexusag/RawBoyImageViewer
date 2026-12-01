@@ -252,6 +252,9 @@ class MainActivity : ComponentActivity() {
                         onIncludeJpegs = viewModel::setIncludeJpegsInBatch,
                         onEnableBin = viewModel::setEnableBin,
                         onCullVolumeKeys = viewModel::setCullVolumeKeys,
+                        onThumbnailCacheMb = viewModel::setThumbnailCacheMb,
+                        cacheBytes = viewModel::thumbnailCacheBytes,
+                        onClearCache = viewModel::clearThumbnails,
                         onDismiss = viewModel::dismissSettings,
                     )
                 }
