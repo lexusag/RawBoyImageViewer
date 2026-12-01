@@ -1,0 +1,15 @@
+#!/bin/sh
+# Formats the staged Swift files with swift format (the same configuration CI lints with) and stages the result, so a
+# commit never fails CI's lint job. Turn it on once per clone:  git config core.hooksPath tools/hooks
+# A file with unstaged changes is only checked, not rewritten, so partial staging is never mixed up.
+files=$(git diff --cached --name-only --diff-filter=ACMR -- '*.swift')
+[ -z "$files" ] && exit 0
+status=0
+for f in $files; do
+    if git diff --quiet -- "$f"; then
+        swift format format -i "$f" && git add -- "$f" || status=1
+    else
+        swift format lint --strict "$f" || { echo "pre-commit: $f has unstaged changes; format it with: swift format format -i $f" >&2; status=1; }
+    fi
+done
+exit $status
