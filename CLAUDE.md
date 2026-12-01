@@ -132,7 +132,14 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
   store, a fake hand-off and the viewer inside an `NSWindow`; they change `ViewerSettings.store` / `ViewerHost`, so they run serially.
 - `xcodebuild -project RawBoyViewer.xcodeproj -scheme RawBoyViewer build`: the app.
 - `swift format lint --strict -r App Packages/Sources Packages/Tests Packages/Package.swift Package.swift`: CI runs it;
-  `swift format format -i -r …` fixes most of it.
+  `swift format format -i -r …` fixes most of it. **Run `swift format format -i` on every Swift file you change before
+  committing** (formatting was most of CI's failures). `git config core.hooksPath tools/hooks` turns on
+  `tools/hooks/pre-commit`, which does it for staged files.
+- CI (`.github/workflows/ci.yml`, required check "CI passed"): `changes` decides which jobs run (lint, build, android,
+  workflows: actionlint); add new jobs to `ci-passed`'s `needs`. macOS jobs run on `macos-26` with
+  `tools/ci/select-xcode.sh` (a copy of RawBoy's; the `XCODE_VERSION` repo variable pins it, same value in both repos),
+  so the Viewer is checked with the Xcode RawBoy Desktop builds it with. Actions are pinned to commit SHAs (Dependabot
+  updates them); release secrets go to the steps that use them, never a job's `env`.
 - Real raw test files go in `.raw/` (git-ignored), as in RawBoy.
 
 - `tools/smoke.sh <folder> [steps]`: opens a folder in the debug build through LaunchServices, steps through photos

@@ -4,53 +4,87 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
+permissions:
+  contents: read
+
+# Pull requests cancel their own superseded runs; every push to main runs to the end (run_id never repeats).
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
-  # Decides whether the app changed. A skipped `build` job counts as passing for required checks,
-  # so pull requests that only touch docs still merge without waiting for a macOS runner.
+  # Decides what changed. Skipped jobs count as passing in `ci-passed`, so pull requests that only touch docs still merge
+  # without waiting for a macOS runner.
   changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       app: ${{ steps.diff.outputs.app }}
+      android: ${{ steps.diff.outputs.android }}
+      workflows: ${{ steps.diff.outputs.workflows }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
-      - name: Did the app change?
+      - name: What changed?
         id: diff
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
-          # Not the app: docs, licence, the Sparkle feed (the release workflow pushes it), branding sources.
-          # Anything else (Swift, project.yml, resources, Package files, tools/, workflows) builds.
-          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            echo "No usable base commit: building."
-            echo "app=true" >> "$GITHUB_OUTPUT"; exit 0
+          out() { echo "app=$1" >> "$GITHUB_OUTPUT"; echo "android=$2" >> "$GITHUB_OUTPUT"; echo "workflows=$3" >> "$GITHUB_OUTPUT"; }
+          if [ "$MANUAL" = true ] || [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] ||
+            ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "Manual run or no usable base commit: checking everything."
+            out true true true; exit 0
           fi
           files=$(git diff --name-only "$BASE" "$HEAD")
           echo "Changed files:"; echo "$files"
-          if echo "$files" | grep -Evq '^(docs/|branding/|android/|\.github/workflows/android\.yml$|.*\.md$|LICENSE$|appcast\.xml$|\.gitignore$)'; then
-            echo "app=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Only docs and similar changed: skipping the build."
-            echo "app=false" >> "$GITHUB_OUTPUT"
-          fi
+          # The Mac app: anything but docs, licence, the Sparkle feed (the release workflow pushes it), branding sources and
+          # the Android app. Swift, project.yml, resources, Package files, tools/ and workflows all build.
+          app=false; android=false; workflows=false
+          echo "$files" | grep -Evq '^(docs/|branding/|android/|.*\.md$|LICENSE$|appcast\.xml$|\.gitignore$)' && app=true
+          # The Android app shares the conformance fixtures with the Swift tests.
+          echo "$files" | grep -Eq '^(android/|Packages/Tests/RawBoyBrowseKitTests/Fixtures/|\.github/workflows/ci\.yml$)' && android=true
+          echo "$files" | grep -Eq '^(\.github/|tools/ci/)' && workflows=true
+          echo "app=$app android=$android workflows=$workflows"
+          out "$app" "$android" "$workflows"
 
-  build:
+  # Its own job, so a formatting slip still lets the build and tests report in the same run. Run
+  # `tools/hooks/pre-commit` (or `swift format format -i -r ...`, see CLAUDE.md) before committing to never see it fail.
+  lint:
     needs: changes
     if: needs.changes.outputs.app == 'true'
-    runs-on: macos-15
+    runs-on: macos-26
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Select Xcode (tools/ci/select-xcode.sh; pin it with the XCODE_VERSION repo variable)
+        env:
+          XCODE_VERSION: ${{ vars.XCODE_VERSION }}
+        run: tools/ci/select-xcode.sh
 
       - name: Lint
         run: swift format lint --strict -r App Packages/Sources Packages/Tests Packages/Package.swift Package.swift
+
+  # macos-26 and the newest Xcode, as RawBoy's desktop job, which builds these libraries as a git dependency.
+  build:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Select Xcode (tools/ci/select-xcode.sh; pin it with the XCODE_VERSION repo variable)
+        env:
+          XCODE_VERSION: ${{ vars.XCODE_VERSION }}
+        run: tools/ci/select-xcode.sh
 
       - name: Root Package.swift matches Packages/Package.swift
         run: tools/check-root-package.sh
@@ -62,6 +96,9 @@ jobs:
         run: swift test --package-path Packages
 
       - name: Generate project
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: brew install xcodegen && xcodegen
 
       - name: Build app
@@ -69,13 +106,57 @@ jobs:
           xcodebuild -project RawBoyViewer.xcodeproj -scheme RawBoyViewer -configuration Debug
           -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO build
 
-  # One check to mark as required in branch protection: green when the build passed or was skipped
-  # because only docs changed, red when anything failed or was cancelled.
+  # RawBoy Viewer for Android: core conformance tests against the shared fixtures, then the app's compile and unit tests.
+  android:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # Gradle caches are written on main only; pull requests restore them read-only.
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Core conformance & unit tests
+        run: ./gradlew --console=plain :core:test
+
+      - name: Compile app & run unit tests
+        run: ./gradlew --console=plain :app:compileDebugKotlin :app:testDebugUnitTest
+
+  # actionlint over the workflows (the release workflow runs rarely, so its mistakes otherwise surface on release day),
+  # with shellcheck at warning level for the run scripts.
+  workflows:
+    needs: changes
+    if: needs.changes.outputs.workflows == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: actionlint
+        run: >
+          docker run --rm -v "$PWD:/repo" -w /repo -e SHELLCHECK_OPTS=--severity=warning
+          rhysd/actionlint:1.7.12 -color
+
+  # The one check to mark as required in branch protection: green when every job passed or was skipped because nothing
+  # it checks changed, red when anything failed or was cancelled. Add new jobs to `needs`.
   ci-passed:
     name: CI passed
-    needs: [changes, build]
+    needs: [changes, lint, build, android, workflows]
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Check results
         env:
