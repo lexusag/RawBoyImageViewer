@@ -15,11 +15,6 @@ public struct ViewerCommands: Commands {
             Button("Undo") { app.undo() }
                 .keyboardShortcut("z")
         }
-        CommandGroup(after: .pasteboard) {
-            Divider()
-            Button("Move to Trash…") { app.moveToTrash() }
-                .keyboardShortcut(.delete, modifiers: .command)
-        }
         ViewerPhotoCommands(app: app)
         CommandGroup(after: .toolbar) {
             Button("Reload Folder") { app.browser.reload() }
@@ -129,7 +124,7 @@ private struct EmbeddedViewer: NSViewRepresentable {
     }
 }
 
-/// The viewer's Photo menu (rotate, rename, export, copy and move, compare, slideshow, share, send to Auto). A host
+/// The viewer's Photo menu (rotate, rename, export, copy and move, compare, slideshow, share, send to Auto, Move to Trash). A host
 /// with a "Photo" menu of its own gives another [title] and turns the items off [enabled] while its other modes show.
 public struct ViewerPhotoCommands: Commands {
     let app: AppModel
@@ -184,6 +179,10 @@ public struct ViewerPhotoCommands: Commands {
                 Button("Send to RawBoy Auto…") { app.perform(.sendToAuto(nil)) }
                     .keyboardShortcut("a", modifiers: [.command, .shift])
                     .disabled(!ViewerHost.handOff.canSendToAuto)
+                Divider()
+                // Here, not in `ViewerCommands`: a host that adds only this menu (RawBoy Desktop) gets ⌘⌫ too.
+                Button("Move to Trash…") { app.moveToTrash() }
+                    .keyboardShortcut(.delete, modifiers: .command)
                 Divider()
                 Toggle("Go to the Next Photo After Rating", isOn: Bindable(app.culling).autoAdvance)
             }
