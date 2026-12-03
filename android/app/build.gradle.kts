@@ -16,7 +16,9 @@ val appVersionName = providers.gradleProperty("versionName").getOrElse("0.1.0-al
 
 android {
     namespace = "app.rawboy.viewer"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "app.rawboy.viewer"
