@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -41,6 +42,46 @@ import app.rawboy.viewer.handoff.AutoImportMode
 import app.rawboy.viewer.xmp.ConflictResolution
 import app.rawboy.viewer.xmp.XmpConflict
 import app.rawboy.viewer.xmp.XmpSyncResult
+
+/** Asks which folder a culling pass covers when the source has several: one of them, or all. */
+@Composable
+fun CullFolderDialog(
+    scopeLabel: String,
+    folders: List<Pair<String, Int>>,
+    onChoose: (folder: String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = DarkroomColours.GraphiteSurface,
+        title = { Text("Cull ${scopeLabel.lowercase()}: which folder?", color = DarkroomColours.PaperWhite) },
+        text = {
+            androidx.compose.foundation.lazy.LazyColumn {
+                item {
+                    TextButton(onClick = { onChoose(null) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            "All folders (${folders.sumOf { it.second }})",
+                            color = DarkroomColours.SafelightAmber,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+                items(folders.size) { i ->
+                    val (path, n) = folders[i]
+                    TextButton(onClick = { onChoose(path) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            "${path.ifEmpty { "Top folder" }} ($n)",
+                            color = DarkroomColours.PaperWhite,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = DarkroomColours.AshMuted) } },
+    )
+}
 
 @Composable
 fun XmpConflictDialog(

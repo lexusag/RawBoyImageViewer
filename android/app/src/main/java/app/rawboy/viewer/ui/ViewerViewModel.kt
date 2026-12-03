@@ -68,6 +68,8 @@ data class UndoEntry(val before: List<CullEntity>)
 /** A culling session as the screen shows it: a snapshot of photo ids, where it is, and what was decided. */
 data class CullUiState(
     val scope: CullScope,
+    /** The subfolder (relative path, "" = the top) this pass is limited to; null = every folder. */
+    val folder: String? = null,
     val ids: List<Long>,
     val index: Int,
     val picks: Int = 0,
@@ -573,17 +575,25 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
     // --- Culling ---
 
     /** Photos a culling session over [scope] would go through, in the grid's order (videos left out). */
-    fun cullCandidates(scope: CullScope, s: ViewerUiState = _state.value): List<PhotoWithCull> =
+    fun cullCandidates(scope: CullScope, s: ViewerUiState = _state.value, folder: String? = null): List<PhotoWithCull> =
         sortAndFilter(s.allPhotos, FlagFilter.ALL, 0, s.prefs.sort, descending = s.prefs.sortDescending)
             .filter { PhotoFileType.of(it.fileName) != PhotoFileType.VIDEO }
+            .filter { folder == null || it.folderPath == folder }
             .filter { scope.includes(Rating(it.effectiveStars, Flag.fromDb(it.effectiveFlag))) }
 
+    /** The folders with photos to cull in [scope], with their counts, in the grid's folder order. */
+    fun cullFolders(scope: CullScope, s: ViewerUiState = _state.value): List<Pair<String, Int>> =
+        cullCandidates(scope, s).groupingBy { it.folderPath }.eachCount().toList()
+
+    /** Resume key part: a pass over one folder resumes separately from the pass over all of them. */
+    private fun resumeKey(scope: CullScope, folder: String?) = if (folder == null) scope.name else "${scope.name}|$folder"
+
     /**
-     * Starts a culling pass over [scope]. It resumes at the photo the last pass over this scope and folder was left on,
+     * Starts a culling pass over [scope], limited to [folder] (a relative path, "" = the top; null = every folder). It resumes at the photo the last pass over this scope and folder was left on,
      * unless [fromStart]: for Unflagged, decided photos are gone anyway, so this skips the ones skipped before.
      */
-    fun startCull(scope: CullScope, fromStart: Boolean = false) {
-        val candidates = cullCandidates(scope)
+    fun startCull(scope: CullScope, fromStart: Boolean = false, folder: String? = null) {
+        val candidates = cullCandidates(scope, folder = folder)
         if (candidates.isEmpty()) {
             showStatus("No ${scope.label.lowercase()} photos to cull")
             return
@@ -592,14 +602,14 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
         val bursts = Bursts.runs(candidates.map { it.captureDate })
         val sourceId = _state.value.activeSource?.id
         viewModelScope.launch {
-            val resumeId = if (fromStart || sourceId == null) null else settings.cullResume(sourceId, scope.name)
+            val resumeId = if (fromStart || sourceId == null) null else settings.cullResume(sourceId, resumeKey(scope, folder))
             val start = resumeId?.let { ids.indexOf(it) }?.takeIf { it > 0 } ?: 0
             val session = CullSession<Unit>(ids, start)
             cullSession = session
             cullOps.trySend { cullBefore.clear() }
             _state.update {
                 it.copy(
-                    cull = CullUiState(scope = scope, ids = ids, index = start, resumedAt = start, bursts = bursts),
+                    cull = CullUiState(scope = scope, folder = folder, ids = ids, index = start, resumedAt = start, bursts = bursts),
                     viewerPhotoId = null,
                 )
             }
@@ -690,9 +700,9 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
         }
         // Remember where the pass is, so leaving and coming back carries on there.
         val sourceId = _state.value.activeSource?.id ?: return
-        val scope = _state.value.cull?.scope ?: return
+        val cull = _state.value.cull ?: return
         val at = session.current
-        viewModelScope.launch { settings.setCullResume(sourceId, scope.name, at) }
+        viewModelScope.launch { settings.setCullResume(sourceId, resumeKey(cull.scope, cull.folder), at) }
     }
 
     /** Loads the next 6 photos (and the one before) at screen size, two at a time, nearest first. */
