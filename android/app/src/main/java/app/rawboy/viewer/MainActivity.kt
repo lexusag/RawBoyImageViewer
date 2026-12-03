@@ -157,7 +157,8 @@ class MainActivity : ComponentActivity() {
                         onOpenHelp = viewModel::openHelp,
                         onClearStatus = viewModel::clearStatus,
                         cullCount = { scope -> viewModel.cullCandidates(scope, state).size },
-                        onStartCull = { scope -> viewModel.startCull(scope) },
+                        cullFolders = { scope -> viewModel.cullFolders(scope, state) },
+                        onStartCull = { scope, folder -> viewModel.startCull(scope, folder = folder) },
                     )
 
                     val viewerId = state.viewerPhotoId
@@ -202,7 +203,7 @@ class MainActivity : ComponentActivity() {
                         onClose = viewModel::closeCull,
                         onMoveRejectsToBin = viewModel::finishCullMovingRejects,
                         onWriteXmp = { viewModel.requestWriteXmp(false) },
-                        onStart = { scope -> viewModel.startCull(scope, fromStart = true) },
+                        onStart = { scope -> viewModel.startCull(scope, fromStart = true, folder = state.cull?.folder) },
                     )
                 }
 

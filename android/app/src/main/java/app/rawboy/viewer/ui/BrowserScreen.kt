@@ -142,7 +142,8 @@ fun BrowserScreen(
     onOpenHelp: () -> Unit,
     onClearStatus: () -> Unit,
     cullCount: (CullScope) -> Int = { 0 },
-    onStartCull: (CullScope) -> Unit = {},
+    cullFolders: (CullScope) -> List<Pair<String, Int>> = { emptyList() },
+    onStartCull: (CullScope, String?) -> Unit = { _, _ -> },
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(state.statusMessage) {
@@ -158,7 +159,21 @@ fun BrowserScreen(
     }
     var menuExpanded by remember { mutableStateOf(false) }
     var cullMenuExpanded by remember { mutableStateOf(false) }
+    // Set while the user chooses between one folder and all of them for this scope.
+    var cullFolderChoice by remember { mutableStateOf<CullScope?>(null) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
+
+    cullFolderChoice?.let { scope ->
+        CullFolderDialog(
+            scopeLabel = scope.label,
+            folders = cullFolders(scope),
+            onChoose = { folder ->
+                cullFolderChoice = null
+                onStartCull(scope, folder)
+            },
+            onDismiss = { cullFolderChoice = null },
+        )
+    }
 
     Scaffold(
         containerColor = DarkroomColours.InkBlack,
@@ -234,7 +249,9 @@ fun BrowserScreen(
                                             enabled = n > 0,
                                             onClick = {
                                                 cullMenuExpanded = false
-                                                onStartCull(scope)
+                                                // One folder: nothing to choose. Several: ask first.
+                                                if (cullFolders(scope).size > 1) cullFolderChoice = scope
+                                                else onStartCull(scope, null)
                                             },
                                         )
                                     }
