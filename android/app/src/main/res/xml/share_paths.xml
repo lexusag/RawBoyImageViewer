@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- JPEGs rendered from a raw's preview for the Share sheet; emptied before each share. -->
+    <cache-path name="share" path="share/" />
+</paths>

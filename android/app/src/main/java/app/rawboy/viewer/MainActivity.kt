@@ -180,6 +180,7 @@ class MainActivity : ComponentActivity() {
                             onPrefetch = viewModel::prefetchAround,
                             onSendToRawBoy = { photo -> viewModel.sendToRawBoy(listOf(photo)) },
                             onSendToRawBoyAuto = { photo -> viewModel.openAutoSendSheet(listOf(photo)) },
+                            onShare = { photo -> viewModel.shareTargets(listOf(photo)) },
                             onDelete = { photo -> viewModel.requestDelete(listOf(photo)) },
                         )
                     }
@@ -250,6 +251,7 @@ class MainActivity : ComponentActivity() {
                         onGroupBySubfolders = viewModel::setGroupBySubfolders,
                         onAutoAdvance = viewModel::setAutoAdvance,
                         onWriteXmpBeforeSend = viewModel::setWriteXmpBeforeSend,
+                        onShareRawOriginals = viewModel::setShareRawOriginals,
                         onIncludeJpegs = viewModel::setIncludeJpegsInBatch,
                         onEnableBin = viewModel::setEnableBin,
                         onCullVolumeKeys = viewModel::setCullVolumeKeys,

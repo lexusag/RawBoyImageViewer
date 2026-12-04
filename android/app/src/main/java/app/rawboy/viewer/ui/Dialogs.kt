@@ -253,6 +253,7 @@ fun SettingsDialog(
     onAutoAdvance: (Boolean) -> Unit,
     onWriteXmpBeforeSend: (Boolean) -> Unit,
     onIncludeJpegs: (Boolean) -> Unit,
+    onShareRawOriginals: (Boolean) -> Unit,
     onEnableBin: (Boolean) -> Unit,
     onCullVolumeKeys: (Boolean) -> Unit,
     onThumbnailCacheMb: (Int) -> Unit,
@@ -301,6 +302,7 @@ fun SettingsDialog(
                 SettingToggle("Auto-advance after rating", prefs.autoAdvanceAfterRating, onAutoAdvance)
                 SettingToggle("Write XMP before sending to RawBoy", prefs.writeXmpBeforeSend, onWriteXmpBeforeSend)
                 SettingToggle("Include paired JPEGs in batches", prefs.includeJpegsInBatch, onIncludeJpegs)
+                SettingToggle("Share raw files (off: share as JPEG)", prefs.shareRawOriginals, onShareRawOriginals)
                 SettingToggle("Enable _bin option for rejects", prefs.enableBinOption, onEnableBin)
                 SettingToggle("Volume keys cull (up = pick, down = reject)", prefs.cullVolumeKeys, onCullVolumeKeys)
                 Text(
