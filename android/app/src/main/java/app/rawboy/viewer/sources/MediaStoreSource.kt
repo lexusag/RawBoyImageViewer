@@ -124,11 +124,12 @@ class MediaStoreSource(
     override suspend fun moveToBin(docIds: List<String>): Map<String, String> = emptyMap()
     override suspend fun restoreFromBin(docIds: List<String>): Map<String, String> = emptyMap()
 
-    override suspend fun saveCollage(jpeg: ByteArray, nearDir: String): String? = withContext(Dispatchers.IO) {
+    override suspend fun saveJpeg(jpeg: ByteArray, dirName: String, stem: String, nearDir: String): String? =
+        withContext(Dispatchers.IO) {
         // The library only takes pictures under Pictures/ or DCIM/; the photos' own folder always is one of them.
         val top = nearDir.trim('/').ifEmpty { "Pictures" }
         val base = if (top.startsWith("Pictures") || top.startsWith("DCIM")) top else "Pictures"
-        val relDir = "$base/${CollageFiles.DIR_NAME}/"
+        val relDir = "$base/$dirName/"
         val taken = ArrayList<String>()
         runCatching {
             resolver.query(
@@ -139,7 +140,7 @@ class MediaStoreSource(
                 null,
             )?.use { c -> while (c.moveToNext()) c.getString(0)?.let(taken::add) }
         }
-        val name = CollageFiles.freeName(taken)
+        val name = CollageFiles.freeName(taken, stem)
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")

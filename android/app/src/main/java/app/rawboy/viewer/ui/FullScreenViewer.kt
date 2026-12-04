@@ -151,6 +151,7 @@ fun FullScreenViewer(
     onSendToRawBoyAuto: (PhotoWithCull) -> Unit,
     onShare: (PhotoWithCull) -> Unit,
     onDelete: (PhotoWithCull) -> Unit,
+    onAction: (PhotoAction, PhotoWithCull) -> Unit = { _, _ -> },
 ) {
     BackHandler(onBack = onClose)
 
@@ -205,7 +206,7 @@ fun FullScreenViewer(
         }
     }
 
-    val currentBitmap by produceState<Bitmap?>(initialValue = null, key1 = currentPhoto?.id) {
+    val currentBitmap by produceState<Bitmap?>(initialValue = null, key1 = currentPhoto?.id, key2 = currentPhoto?.editKey) {
         value = currentPhoto?.let { images.loadViewerBitmap(photoSource, it) }
     }
     val details by produceState<PhotoDetails?>(initialValue = null, key1 = currentPhoto?.id, key2 = currentBitmap) {
@@ -432,6 +433,12 @@ fun FullScreenViewer(
                                     Icon(Icons.Default.Info, contentDescription = "Details", tint = DarkroomColours.PaperWhite)
                                 }
                             }
+                            if (!currentPhoto.fileName.let { PhotoFileType.of(it) == PhotoFileType.VIDEO }) {
+                                PhotoActionsMenu(
+                                    actions = viewerActions(photoSource.canEdit),
+                                    onAction = { onAction(it, currentPhoto) },
+                                )
+                            }
                         }
                         if (isExpanded) {
                             FilmstripRow(
@@ -563,7 +570,7 @@ private fun ZoomablePhotoPage(
     onToggleChrome: () -> Unit,
     onZoomChanged: (Boolean) -> Unit,
 ) {
-    val baseBmp by produceState<Bitmap?>(initialValue = null, key1 = photo.id) {
+    val baseBmp by produceState<Bitmap?>(initialValue = null, key1 = photo.id, key2 = photo.editKey) {
         // Two-stage load: show cached grid thumbnail immediately (0 ms), then swap in 2048 px preview.
         value = images.peekThumbnail(photoSource, photo)
         val preview = images.loadViewerBitmap(photoSource, photo)
@@ -573,11 +580,11 @@ private fun ZoomablePhotoPage(
     var offset by remember(photo.id) { mutableStateOf(Offset.Zero) }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
 
-    var fullResBmp by remember(photo.id) { mutableStateOf<Bitmap?>(null) }
+    var fullResBmp by remember(photo.id, photo.editKey) { mutableStateOf<Bitmap?>(null) }
     var loadingFullRes by remember(photo.id) { mutableStateOf(false) }
     val wantsFullRes = scale > 1.35f
 
-    LaunchedEffect(photo.id, wantsFullRes) {
+    LaunchedEffect(photo.id, photo.editKey, wantsFullRes) {
         if (wantsFullRes && fullResBmp == null) {
             loadingFullRes = true
             fullResBmp = images.loadFullResBitmap(photoSource, photo)
@@ -980,7 +987,7 @@ private fun FilmstripRow(
         horizontalArrangement = Arrangement.spacedBy(FilmstripItemSpacing),
     ) {
         itemsIndexed(photos, key = { _, p -> p.id }) { idx, p ->
-            val thumb by produceState<Bitmap?>(initialValue = null, key1 = p.id) {
+            val thumb by produceState<Bitmap?>(initialValue = null, key1 = p.id, key2 = p.editKey) {
                 value = images.loadThumbnail(photoSource, p, maxPx = 180)
             }
             val active = idx == currentIndex
@@ -1006,7 +1013,7 @@ private fun FilmstripRow(
 }
 
 @Composable
-private fun ViewerRatingBar(
+internal fun ViewerRatingBar(
     photo: PhotoWithCull,
     translucent: Boolean = false,
     onRate: (Int) -> Unit,
@@ -1128,3 +1135,6 @@ private fun HistogramCard(h: Histogram) {
         }
     }
 }
+
+/** The viewer's More menu; Move and Rename only where files can be changed. */
+private fun viewerActions(canEdit: Boolean): List<PhotoAction> = PhotoAction.entries.filter { canEdit || (it != PhotoAction.MOVE_TO && it != PhotoAction.RENAME) }

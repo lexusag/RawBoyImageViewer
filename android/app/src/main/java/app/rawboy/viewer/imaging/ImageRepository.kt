@@ -14,6 +14,7 @@ import app.rawboy.viewer.core.EmbeddedPreviews
 import app.rawboy.viewer.core.ExifFormat
 import app.rawboy.viewer.core.Histogram
 import app.rawboy.viewer.core.LRUCache
+import app.rawboy.viewer.core.Orientation
 import app.rawboy.viewer.core.PhotoFileType
 import app.rawboy.viewer.data.PhotoWithCull
 import app.rawboy.viewer.sources.PhotoSource
@@ -31,6 +32,7 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
+import kotlin.math.roundToInt
 
 data class PhotoDetails(
     val camera: String?,
@@ -149,7 +151,7 @@ class ImageRepository(private val context: Context) {
             suspend fun make(): Bitmap? {
                 thumbCache.value(key)?.let { return it }
                 // #2 Fast OS-cached thumbnail (MediaStore Pictures & DCIM returns oriented thumbnails in 2-10ms).
-                val osThumb = safeDecode { source.loadOsThumbnail(photo.docId, maxPx) }
+                val osThumb = safeDecode { source.loadOsThumbnail(photo.docId, maxPx)?.let { applyEdits(it, photo) } }
                 val bmp = osThumb ?: safeDecode {
                     decodePhoto(
                         source, photo, targetMaxPx = maxPx, minPreviewPx = 240, rgb565 = true,
@@ -399,7 +401,80 @@ class ImageRepository(private val context: Context) {
         return null
     }
 
+    /** The photo as the app shows it: decoded, then turned and cropped as its edits say. */
     private suspend fun decodePhoto(
+        source: PhotoSource,
+        photo: PhotoWithCull,
+        targetMaxPx: Int,
+        minPreviewPx: Int,
+        rgb565: Boolean,
+        ticket: DecodeScheduler.Ticket,
+    ): Bitmap? = decodeUnedited(source, photo, targetMaxPx, minPreviewPx, rgb565, ticket)?.let { applyEdits(it, photo) }
+
+    /** [bitmap] turned by [photo]'s turn on top of its own orientation, then cropped. Recycles [bitmap] when replaced. */
+    fun applyEdits(bitmap: Bitmap, photo: PhotoWithCull): Bitmap {
+        if (!photo.hasEdits) return bitmap
+        val turn = photo.turn
+        var out = if (turn != Orientation.UP) applyOrientation(bitmap, turn.exif) else bitmap
+        val c = photo.crop ?: return out
+        val x = (c.left * out.width).roundToInt().coerceIn(0, out.width - 1)
+        val y = (c.top * out.height).roundToInt().coerceIn(0, out.height - 1)
+        val w = (c.width * out.width).roundToInt().coerceIn(1, out.width - x)
+        val h = (c.height * out.height).roundToInt().coerceIn(1, out.height - y)
+        if (x == 0 && y == 0 && w == out.width && h == out.height) return out
+        val cropped = Bitmap.createBitmap(out, x, y, w, h)
+        if (cropped !== out) out.recycle()
+        out = cropped
+        return out
+    }
+
+    /**
+     * The photo turned as its edits say but not cropped: what the crop tool draws its frame on. Not cached (it is
+     * made once each time the tool opens).
+     */
+    suspend fun loadUncroppedBitmap(source: PhotoSource, photo: PhotoWithCull, maxPx: Int = 2048): Bitmap? =
+        withContext(Dispatchers.IO) {
+            viewerGate.withPermit {
+                safeDecode {
+                    decodePhoto(
+                        source, photo.copy(editCrop = null), targetMaxPx = maxPx, minPreviewPx = 1200, rgb565 = false,
+                        ticket = DecodeScheduler.Ticket(DecodePriority.SCREEN),
+                    )
+                }
+            }
+        }
+
+    /** The orientation the file itself records (EXIF 1..8): a raw's own, not its embedded preview's. */
+    suspend fun fileOrientation(source: PhotoSource, photo: PhotoWithCull): Int = withContext(Dispatchers.IO) {
+        if (PhotoFileType.of(photo.fileName) == PhotoFileType.RAW) {
+            val raw = runCatching {
+                source.openByteSource(photo.docId, photo.size)?.use { EmbeddedPreviews.rawOrientation(it) }
+            }.getOrNull()
+            if (raw != null && raw in 1..8) return@withContext raw
+        }
+        readExif(source, photo)?.getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)?.takeIf { it in 1..8 } ?: 1
+    }
+
+    /** All the EXIF tags ImageIO's Android counterpart can read from [photo], as (group, name, value), for the
+     *  All metadata list. */
+    suspend fun allMetadata(source: PhotoSource, photo: PhotoWithCull): List<MetadataTag> = withContext(Dispatchers.IO) {
+        val exif = readExif(source, photo) ?: return@withContext emptyList()
+        MetadataTags.read(exif)
+    }
+
+    /** Camera, lens and ISO of [photo] for rename templates. */
+    data class RenameFacts(val camera: String?, val lens: String?, val iso: Int?)
+
+    suspend fun renameFacts(source: PhotoSource, photo: PhotoWithCull): RenameFacts = withContext(Dispatchers.IO) {
+        val exif = readExif(source, photo)
+        RenameFacts(
+            camera = ExifFormat.camera(exif?.getAttribute(ExifInterface.TAG_MAKE), exif?.getAttribute(ExifInterface.TAG_MODEL)),
+            lens = exif?.getAttribute(ExifInterface.TAG_LENS_MODEL)?.trim()?.ifEmpty { null },
+            iso = exif?.getAttributeInt(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, 0)?.takeIf { it > 0 },
+        )
+    }
+
+    private suspend fun decodeUnedited(
         source: PhotoSource,
         photo: PhotoWithCull,
         targetMaxPx: Int,
@@ -607,7 +682,7 @@ class ImageRepository(private val context: Context) {
     }
 
     private fun cacheKey(rootUri: String, photo: PhotoWithCull): String {
-        val raw = "v3|$rootUri|${photo.relPath}|${photo.size}|${photo.mtime}"
+        val raw = "v3|$rootUri|${photo.relPath}|${photo.size}|${photo.mtime}${photo.editKey}"
         val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray())
         return digest.take(12).joinToString("") { "%02x".format(it) }
     }

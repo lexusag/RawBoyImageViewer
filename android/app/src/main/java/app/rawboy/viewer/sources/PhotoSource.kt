@@ -3,6 +3,7 @@ package app.rawboy.viewer.sources
 import android.graphics.Bitmap
 import android.net.Uri
 import app.rawboy.viewer.core.ByteSource
+import app.rawboy.viewer.core.CollageFiles
 import java.io.Closeable
 import java.io.InputStream
 
@@ -49,5 +50,19 @@ interface PhotoSource {
      * Writes a collage JPEG into a `_collages` folder (see `CollageFiles`): at the top of a picked folder, or beside
      * [nearDir]'s photos in the media library. Returns the path shown to the user, or null when it couldn't be saved.
      */
-    suspend fun saveCollage(jpeg: ByteArray, nearDir: String): String? = null
+    suspend fun saveCollage(jpeg: ByteArray, nearDir: String): String? =
+        saveJpeg(jpeg, CollageFiles.DIR_NAME, CollageFiles.STEM, nearDir)
+
+    /**
+     * Writes a new JPEG named [stem].jpg (numbered when taken: [stem]-1.jpg…) into the subfolder [dirName]: at the
+     * top of a picked folder, or beside [nearDir]'s photos in the media library. Returns the path shown to the user,
+     * or null when it couldn't be saved.
+     */
+    suspend fun saveJpeg(jpeg: ByteArray, dirName: String, stem: String, nearDir: String): String? = null
+
+    /** Whether files can be renamed, moved and have sidecars written here (a picked folder: yes; the library: no). */
+    val canEdit: Boolean get() = false
+
+    /** Renames a file; returns its new document id, or null when it couldn't. */
+    suspend fun renameDocument(docId: String, newName: String): String? = null
 }

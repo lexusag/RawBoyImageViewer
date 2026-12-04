@@ -146,6 +146,7 @@ fun BrowserScreen(
     cullFolders: (CullScope) -> List<Pair<String, Int>> = { emptyList() },
     onStartCull: (CullScope, String?) -> Unit = { _, _ -> },
     onCollage: (List<PhotoWithCull>) -> Unit = {},
+    onAction: (PhotoAction, List<PhotoWithCull>) -> Unit = { _, _ -> },
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(state.statusMessage) {
@@ -257,6 +258,15 @@ fun BrowserScreen(
                             }
                         }
                         TextButton(onClick = onSelectAll) { Text("All") }
+                        val canEdit = photoSource?.canEdit == true
+                        PhotoActionsMenu(
+                            actions = PhotoAction.entries.filter {
+                                (it != PhotoAction.CROP && it != PhotoAction.METADATA || selectedPhotos.size == 1) &&
+                                    (canEdit || (it != PhotoAction.MOVE_TO && it != PhotoAction.RENAME))
+                            },
+                            onAction = { onAction(it, selectedPhotos) },
+                            tint = androidx.compose.material3.LocalContentColor.current,
+                        )
                     } else {
                         if (state.allPhotos.isNotEmpty()) {
                             Box {
@@ -324,6 +334,15 @@ fun BrowserScreen(
                                 onDismissRequest = { menuExpanded = false },
                                 containerColor = DarkroomColours.GraphiteRaised,
                             ) {
+                                if (state.visiblePhotos.isNotEmpty()) {
+                                    DropdownMenuItem(
+                                        text = { Text("Slideshow") },
+                                        onClick = {
+                                            menuExpanded = false
+                                            onAction(PhotoAction.SLIDESHOW, emptyList())
+                                        },
+                                    )
+                                }
                                 if (state.visiblePhotos.isNotEmpty()) {
                                     DropdownMenuItem(
                                         text = {
@@ -741,7 +760,7 @@ private fun PhotoGridCell(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    val thumb by produceState<Bitmap?>(initialValue = null, key1 = photo.id, key2 = photoSource?.rootUri) {
+    val thumb by produceState<Bitmap?>(initialValue = null, key1 = photo.id, key2 = photoSource?.rootUri, key3 = photo.editKey) {
         value = if (photoSource != null) images.loadThumbnail(photoSource, photo) else null
     }
     val borderColor = when {

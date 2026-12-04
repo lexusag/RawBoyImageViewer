@@ -7,7 +7,11 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import app.rawboy.viewer.core.ExportCrop
+import app.rawboy.viewer.core.ExportOptions
 import app.rawboy.viewer.core.PhotoSort
+import app.rawboy.viewer.core.SlideFraming
+import app.rawboy.viewer.core.Slideshow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -47,6 +51,15 @@ data class ViewerPrefs(
     val cullVolumeKeys: Boolean = true,
     /** How many MB the grid thumbnails may take on disk. */
     val thumbnailCacheMb: Int = DEFAULT_CACHE_MB,
+    /** Slideshow: seconds per photo, shuffled or in order, and how photos that don't match the screen are shown. */
+    val slideshowSeconds: Int = Slideshow.DEFAULT_SECONDS,
+    val slideshowShuffle: Boolean = false,
+    val slideshowFraming: SlideFraming = SlideFraming.FIT,
+    val slideshowLoop: Boolean = true,
+    /** Export: the last options used. */
+    val export: ExportOptions = ExportOptions(),
+    /** Folders photos were last copied or moved to (tree URIs, newest first). */
+    val recentDestinations: List<String> = emptyList(),
 ) {
     val sortDescending: Boolean get() = sortDescendingChoice ?: (sort == PhotoSort.DATE)
 }
@@ -67,6 +80,16 @@ class ViewerSettings(private val context: Context) {
         val LAST_AUTO_MODE = stringPreferencesKey("last_auto_mode")
         val CULL_VOLUME_KEYS = booleanPreferencesKey("cull_volume_keys")
         val THUMBNAIL_CACHE_MB = intPreferencesKey("thumbnail_cache_mb")
+        val SLIDESHOW_SECONDS = intPreferencesKey("slideshow_seconds")
+        val SLIDESHOW_SHUFFLE = booleanPreferencesKey("slideshow_shuffle")
+        val SLIDESHOW_FRAMING = stringPreferencesKey("slideshow_framing")
+        val SLIDESHOW_LOOP = booleanPreferencesKey("slideshow_loop")
+        val EXPORT_LONG_EDGE = intPreferencesKey("export_long_edge") // 0 = full size
+        val EXPORT_SHORT_EDGE = intPreferencesKey("export_short_edge") // 0 = free
+        val EXPORT_CROP = stringPreferencesKey("export_crop")
+        val EXPORT_QUALITY = intPreferencesKey("export_quality")
+        val EXPORT_REMOVE_LOCATION = booleanPreferencesKey("export_remove_location")
+        val RECENT_DESTINATIONS = stringPreferencesKey("recent_destinations")
     }
 
     val prefs: Flow<ViewerPrefs> = context.dataStore.data.map { p ->
@@ -85,6 +108,19 @@ class ViewerSettings(private val context: Context) {
             lastAutoMode = p[Keys.LAST_AUTO_MODE] ?: "looks",
             cullVolumeKeys = p[Keys.CULL_VOLUME_KEYS] ?: true,
             thumbnailCacheMb = p[Keys.THUMBNAIL_CACHE_MB] ?: DEFAULT_CACHE_MB,
+            slideshowSeconds = (p[Keys.SLIDESHOW_SECONDS] ?: Slideshow.DEFAULT_SECONDS)
+                .coerceIn(Slideshow.MIN_SECONDS, Slideshow.MAX_SECONDS),
+            slideshowShuffle = p[Keys.SLIDESHOW_SHUFFLE] ?: false,
+            slideshowFraming = SlideFraming.fromRaw(p[Keys.SLIDESHOW_FRAMING]),
+            slideshowLoop = p[Keys.SLIDESHOW_LOOP] ?: true,
+            export = ExportOptions(
+                longEdge = (p[Keys.EXPORT_LONG_EDGE] ?: 3000).takeIf { it > 0 },
+                shortEdge = (p[Keys.EXPORT_SHORT_EDGE] ?: 0).takeIf { it > 0 },
+                crop = ExportCrop.entries.firstOrNull { it.name == p[Keys.EXPORT_CROP] },
+                quality = (p[Keys.EXPORT_QUALITY] ?: 90).coerceIn(50, 100),
+                removeLocation = p[Keys.EXPORT_REMOVE_LOCATION] ?: false,
+            ),
+            recentDestinations = p[Keys.RECENT_DESTINATIONS]?.split('\n')?.filter { it.isNotEmpty() } ?: emptyList(),
         )
     }
 
@@ -121,5 +157,34 @@ class ViewerSettings(private val context: Context) {
 
     suspend fun setThumbnailCacheMb(mb: Int) = context.dataStore.edit { it[Keys.THUMBNAIL_CACHE_MB] = mb }
     suspend fun setCullVolumeKeys(v: Boolean) = context.dataStore.edit { it[Keys.CULL_VOLUME_KEYS] = v }
+    suspend fun setSlideshow(seconds: Int, shuffle: Boolean, framing: SlideFraming, loop: Boolean) =
+        context.dataStore.edit {
+            it[Keys.SLIDESHOW_SECONDS] = seconds.coerceIn(Slideshow.MIN_SECONDS, Slideshow.MAX_SECONDS)
+            it[Keys.SLIDESHOW_SHUFFLE] = shuffle
+            it[Keys.SLIDESHOW_FRAMING] = framing.raw
+            it[Keys.SLIDESHOW_LOOP] = loop
+        }
+
+    suspend fun setExport(o: ExportOptions) = context.dataStore.edit {
+        it[Keys.EXPORT_LONG_EDGE] = o.longEdge ?: 0
+        it[Keys.EXPORT_SHORT_EDGE] = o.shortEdge ?: 0
+        val crop = o.crop
+        if (crop == null) it.remove(Keys.EXPORT_CROP) else it[Keys.EXPORT_CROP] = crop.name
+        it[Keys.EXPORT_QUALITY] = o.quality
+        it[Keys.EXPORT_REMOVE_LOCATION] = o.removeLocation
+    }
+
+    /** Puts [uri] first among the recent destinations (up to 5). */
+    suspend fun addRecentDestination(uri: String) = context.dataStore.edit {
+        val list = listOf(uri) + (it[Keys.RECENT_DESTINATIONS]?.split('\n') ?: emptyList()).filter { u -> u.isNotEmpty() && u != uri }
+        it[Keys.RECENT_DESTINATIONS] = list.take(5).joinToString("\n")
+    }
+
+    private fun editsSeededKey(sourceId: Long) = booleanPreferencesKey("edits_seeded_$sourceId")
+
+    /** Whether turns and crops were read from this source's sidecars yet. */
+    suspend fun editsSeeded(sourceId: Long): Boolean = context.dataStore.data.first()[editsSeededKey(sourceId)] ?: false
+    suspend fun setEditsSeeded(sourceId: Long) = context.dataStore.edit { it[editsSeededKey(sourceId)] = true }
+
     suspend fun setLastAutoMode(mode: String) = context.dataStore.edit { it[Keys.LAST_AUTO_MODE] = mode }
 }

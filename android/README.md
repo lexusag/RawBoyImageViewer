@@ -14,6 +14,15 @@ Android prototype of RawBoy Viewer for phones and tablets, using RawBoy's Darkro
 
 - **Collage:** select 2–12 photos and tap the mosaic icon. As in the Mac app: tiled to start with (rows chosen to suit the photos' shapes), then drag a photo to move it and its handles to resize it (edges snap to the canvas and to the other photos); **Picture** slides a photo inside its frame (Centre picture resets it). Output size 1080 × 1080, 1080 × 1350 (4:5), 1440 × 1920 (3:4), 1080 × 1620 (2:3), 1080 × 1920 (9:16), 1440 × 1080 (4:3), 1620 × 1080 (3:2), 1080 × 566 (1.91:1) or any width × height; gap, frame colour (swatches or any #RRGGBB) and JPEG quality with the estimated file size. Saved as an sRGB JPEG in `_collages` at the top of the open folder (in the media library: beside the first photo's folder), named Collage, Collage-1… Layout logic in `core/CollageLayout.kt` (a port of the Kit's `CollageLayout.swift`, with its tests).
 
+- **More menu (⋮)**, as in the Mac app, in the viewer and on the grid's selection (code in `ui/PhotoMenu.kt`):
+  - **Slideshow** (`ui/SlideshowScreen.kt`, `core/Slideshow.kt`): in order or shuffled (the photo on screen first), 1–30 s per photo, loop, crossfade, keeps the screen on. Framing: Whole photo, Fill if same way (fills only when the photo and the screen are the same way round), Fill screen (crops a landscape photo on an upright screen, and the other way round).
+  - **Compare** (`ui/CompareScreen.kt`): 2–4 panes with shared zoom; with two, choosing one brings in the next photo.
+  - **Rotate and crop** (`ui/CropScreen.kt`, `core/Orientation.kt`, `core/Crop.kt`): saved at once in the photo's sidecars like the Mac (`tiff:Orientation` = the whole orientation; `rawboy:Develop` keeps the turn and crop RawBoy reads), and in the `edits` table (Room v2, migrated). Applied in `ImageRepository.decodePhoto`, so every picture of the photo shows them. Read from existing sidecars once per folder.
+  - **Export** (`imaging/ExportWriter.kt`, `core/ExportPlan.kt`): JPEG, long edge or Instagram (1440 short side, exact ratio), fixed ratios, quality, location kept or removed; into `_export`.
+  - **Copy / Move to** (`sources/FileTransfer.kt`): with companions and sidecars, numbered on a clash, originals deleted only after every copy; recent folders remembered.
+  - **Rename** (`core/Rename.kt`): templates, find/replace, a checked plan; renames the RAW, JPEG and sidecars together (picked folders only).
+  - **All metadata** (`imaging/MetadataTags.kt`): every EXIF tag Android reads plus the sidecar, searchable.
+
 ## Build & test
 
 ```bash

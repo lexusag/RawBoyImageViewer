@@ -457,6 +457,20 @@ fun HelpDialog(
                 )
                 HorizontalDivider(color = DarkroomColours.Hairline)
                 HelpSection(
+                    title = "More menu (⋮)",
+                    items = listOf(
+                        "Where" to "In the viewer's top bar, and in the grid's top bar while photos are selected. The grid's main menu has Slideshow too.",
+                        "Slideshow" to "Plays the selection (or the whole grid from the photo on screen). Tap for controls: play/pause, 1–30 seconds per photo, In order or Shuffle, Loop, and framing: Whole photo, Fill if same way (fills the screen when the photo is upright like the screen, else whole) or Fill screen (a landscape photo on an upright screen is cropped to its middle, and the other way round). Swipe to step; the screen stays on.",
+                        "Compare" to "2–4 photos side by side (one photo: it and the next). Pinch and pan move every pane together. Tap a pane to choose it and rate it below; with two, the next photo takes the other place.",
+                        "Rotate / Crop" to "Turns and crops are kept in the photo's sidecar (tiff:Orientation and RawBoy's crop), never in the photo, as on the Mac; the grid, viewer, share, collage and export show them. In Pictures & DCIM they stay in the app. The crop tool has ratios with Sideways/Upright, turn, flip and Reset.",
+                        "Export" to "JPEGs into _export: full size, 3000, 2048, 1080 or any long edge; crop to 3:4, 4:5, 1:1, 1.91:1 or 9:16; quality; remove location. Instagram sets 1440 px on the short side at 3:4 in one tap. Export and share opens the Share sheet on the results.",
+                        "Copy / Move to" to "Into a folder chosen with the system picker or a recent one, with the JPEG and sidecars. A taken name gets -1, -2… Moving works in a picked folder.",
+                        "Rename" to "A template with {name} {date} {time} {camera} {lens} {iso} {folder} {year}… and ### for a number, find and replace (or a regular expression), and a preview that shows clashes. The RAW, its JPEG and sidecars keep one name. Picked folders only.",
+                        "All metadata" to "Every EXIF tag Android can read, and the sidecar's fields, with a search. Tap a line to copy it.",
+                    ),
+                )
+                HorizontalDivider(color = DarkroomColours.Hairline)
+                HelpSection(
                     title = "Send to RawBoy",
                     items = listOf(
                         "RawBoy Pro" to "Tap RawBoy in the viewer or single-photo selection to open in RawBoy.",

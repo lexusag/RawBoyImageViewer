@@ -188,22 +188,31 @@ class LocalSafSource(
     override fun uriForShare(docId: String): Uri =
         DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
 
-    override suspend fun saveCollage(jpeg: ByteArray, nearDir: String): String? = withContext(Dispatchers.IO) {
-        val dirId = queryChildren(rootDocId, "").firstOrNull { it.isDirectory && it.name == CollageFiles.DIR_NAME }?.docId
-            ?: createDocument(rootDocId, DocumentsContract.Document.MIME_TYPE_DIR, CollageFiles.DIR_NAME)
-            ?: return@withContext null
-        val name = CollageFiles.freeName(queryChildren(dirId, CollageFiles.DIR_NAME).map { it.name })
-        val docId = createDocument(dirId, "image/jpeg", name) ?: return@withContext null
-        val ok = runCatching {
-            resolver.openOutputStream(uriForShare(docId), "wt")?.use { it.write(jpeg) } != null
-        }.getOrDefault(false)
-        if (!ok) {
-            runCatching { DocumentsContract.deleteDocument(resolver, uriForShare(docId)) }
-            return@withContext null
+    override val canEdit: Boolean get() = true
+
+    override suspend fun saveJpeg(jpeg: ByteArray, dirName: String, stem: String, nearDir: String): String? =
+        withContext(Dispatchers.IO) {
+            val dirId = queryChildren(rootDocId, "").firstOrNull { it.isDirectory && it.name == dirName }?.docId
+                ?: createDocument(rootDocId, DocumentsContract.Document.MIME_TYPE_DIR, dirName)
+                ?: return@withContext null
+            val name = CollageFiles.freeName(queryChildren(dirId, dirName).map { it.name }, stem)
+            val docId = createDocument(dirId, "image/jpeg", name) ?: return@withContext null
+            val ok = runCatching {
+                resolver.openOutputStream(uriForShare(docId), "wt")?.use { it.write(jpeg) } != null
+            }.getOrDefault(false)
+            if (!ok) {
+                runCatching { DocumentsContract.deleteDocument(resolver, uriForShare(docId)) }
+                return@withContext null
+            }
+            // A provider may have changed the name (it never should, the name is free): report what it holds.
+            val saved = runCatching { DocumentFile.fromSingleUri(context, uriForShare(docId))?.name }.getOrNull() ?: name
+            "$dirName/$saved"
         }
-        // A provider may have changed the name (it never should, the name is free): report what it holds.
-        val saved = runCatching { DocumentFile.fromSingleUri(context, uriForShare(docId))?.name }.getOrNull() ?: name
-        "${CollageFiles.DIR_NAME}/$saved"
+
+    override suspend fun renameDocument(docId: String, newName: String): String? = withContext(Dispatchers.IO) {
+        val renamed = runCatching { DocumentsContract.renameDocument(resolver, uriForShare(docId), newName) }.getOrNull()
+            ?: return@withContext null
+        DocumentsContract.getDocumentId(renamed)
     }
 
     private fun getOrCreateBinDir(): String? {
