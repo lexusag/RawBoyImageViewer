@@ -162,10 +162,29 @@ fun BrowserScreen(
     // Set while the user chooses between one folder and all of them for this scope.
     var cullFolderChoice by remember { mutableStateOf<CullScope?>(null) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
+    // Set while the user chooses which folder of several goes to RawBoy Auto.
+    var autoFolderChoice by remember { mutableStateOf(false) }
+
+    if (autoFolderChoice) {
+        val folders = remember(state.visiblePhotos) {
+            state.visiblePhotos.groupingBy { it.folderPath }.eachCount().toList()
+        }
+        CullFolderDialog(
+            title = "Send to RawBoy Auto: which folder?",
+            folders = folders,
+            onChoose = { folder ->
+                autoFolderChoice = false
+                onSendToRawBoyAuto(
+                    if (folder == null) state.visiblePhotos else state.visiblePhotos.filter { it.folderPath == folder },
+                )
+            },
+            onDismiss = { autoFolderChoice = false },
+        )
+    }
 
     cullFolderChoice?.let { scope ->
         CullFolderDialog(
-            scopeLabel = scope.label,
+            title = "Cull ${scope.label.lowercase()}: which folder?",
             folders = cullFolders(scope),
             onChoose = { folder ->
                 cullFolderChoice = null
@@ -306,7 +325,9 @@ fun BrowserScreen(
                                         },
                                         onClick = {
                                             menuExpanded = false
-                                            onSendToRawBoyAuto(state.visiblePhotos)
+                                            // Several folders: send one of them, or all.
+                                            if (state.visiblePhotos.map { it.folderPath }.distinct().size > 1) autoFolderChoice = true
+                                            else onSendToRawBoyAuto(state.visiblePhotos)
                                         },
                                     )
                                 }

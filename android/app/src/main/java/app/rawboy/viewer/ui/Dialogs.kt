@@ -46,7 +46,7 @@ import app.rawboy.viewer.xmp.XmpSyncResult
 /** Asks which folder a culling pass covers when the source has several: one of them, or all. */
 @Composable
 fun CullFolderDialog(
-    scopeLabel: String,
+    title: String,
     folders: List<Pair<String, Int>>,
     onChoose: (folder: String?) -> Unit,
     onDismiss: () -> Unit,
@@ -54,7 +54,7 @@ fun CullFolderDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = DarkroomColours.GraphiteSurface,
-        title = { Text("Cull ${scopeLabel.lowercase()}: which folder?", color = DarkroomColours.PaperWhite) },
+        title = { Text(title, color = DarkroomColours.PaperWhite) },
         text = {
             androidx.compose.foundation.lazy.LazyColumn {
                 item {
@@ -449,7 +449,7 @@ fun HelpDialog(
                     title = "Send to RawBoy",
                     items = listOf(
                         "RawBoy Pro" to "Tap RawBoy in the viewer or single-photo selection to open in RawBoy.",
-                        "RawBoy Auto" to "Tap the amber send icon to send a photo, selection, or visible filter (e.g. Picks) as a batch (Looks / Film / As is). Sends raws by default; toggle Include paired JPEGs if needed.",
+                        "RawBoy Auto" to "Tap the amber send icon to send a photo, selection, or visible filter (e.g. Picks) as a batch (with several folders, the menu asks which one) (Looks / Film / As is). Sends raws by default; toggle Include paired JPEGs if needed.",
                     ),
                 )
                 HorizontalDivider(color = DarkroomColours.Hairline)
