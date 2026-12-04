@@ -44,4 +44,10 @@ interface PhotoSource {
     /** File names currently in `_bin`; empty if the folder is gone (e.g. deleted by hand), null if this source has no bin. */
     suspend fun listBinNames(): Set<String>? = null
     fun uriForShare(docId: String): Uri
+
+    /**
+     * Writes a collage JPEG into a `_collages` folder (see `CollageFiles`): at the top of a picked folder, or beside
+     * [nearDir]'s photos in the media library. Returns the path shown to the user, or null when it couldn't be saved.
+     */
+    suspend fun saveCollage(jpeg: ByteArray, nearDir: String): String? = null
 }

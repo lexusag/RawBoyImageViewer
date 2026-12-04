@@ -127,6 +127,8 @@ data class ViewerUiState(
     val pendingDeleteTargets: List<PhotoWithCull> = emptyList(),
     val pendingMediaStoreDeleteUris: List<Uri>? = null,
     val cull: CullUiState? = null,
+    /** The photos of the collage being made (empty = the collage editor is closed). */
+    val collageTargets: List<PhotoWithCull> = emptyList(),
 )
 
 class ViewerViewModel(application: Application) : AndroidViewModel(application) {
@@ -818,6 +820,31 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             handOff.shareSystem(saf, targets, _state.value.prefs.shareRawOriginals, images)
         }
+    }
+
+    // --- Collage ---
+
+    /** Opens the collage editor on [targets] (2 to [COLLAGE_MAX_PHOTOS] pictures; videos are left out). */
+    fun openCollage(targets: List<PhotoWithCull>) {
+        val pictures = targets.filter { PhotoFileType.of(it.fileName) != PhotoFileType.VIDEO }
+        if (pictures.size < 2) {
+            showStatus("Select two or more photos to make a collage")
+            return
+        }
+        if (pictures.size > COLLAGE_MAX_PHOTOS) showStatus("A collage takes up to $COLLAGE_MAX_PHOTOS photos: using the first $COLLAGE_MAX_PHOTOS")
+        _state.update { it.copy(collageTargets = pictures.take(COLLAGE_MAX_PHOTOS)) }
+    }
+
+    fun closeCollage() = _state.update { it.copy(collageTargets = emptyList()) }
+
+    /** Saves a rendered collage into `_collages`; returns where it went, or null. */
+    suspend fun saveCollage(jpeg: ByteArray): String? {
+        val src = _activePhotoSource.value ?: return null
+        val near = _state.value.collageTargets.firstOrNull()?.folderPath ?: ""
+        val saved = src.saveCollage(jpeg, near) ?: return null
+        showStatus("Saved collage $saved")
+        refreshFolder()
+        return saved
     }
 
     // --- Optional _bin move / restore ---

@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.filled.AutoAwesomeMosaic
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
@@ -144,6 +145,7 @@ fun BrowserScreen(
     cullCount: (CullScope) -> Int = { 0 },
     cullFolders: (CullScope) -> List<Pair<String, Int>> = { emptyList() },
     onStartCull: (CullScope, String?) -> Unit = { _, _ -> },
+    onCollage: (List<PhotoWithCull>) -> Unit = {},
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(state.statusMessage) {
@@ -248,6 +250,11 @@ fun BrowserScreen(
                         }
                         IconButton(onClick = { onShare(selectedPhotos) }) {
                             Icon(Icons.Default.Share, contentDescription = "Share")
+                        }
+                        if (selectedPhotos.size >= 2) {
+                            IconButton(onClick = { onCollage(selectedPhotos) }) {
+                                Icon(Icons.Default.AutoAwesomeMosaic, contentDescription = "Collage")
+                            }
                         }
                         TextButton(onClick = onSelectAll) { Text("All") }
                     } else {

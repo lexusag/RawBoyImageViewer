@@ -446,6 +446,17 @@ fun HelpDialog(
                 )
                 HorizontalDivider(color = DarkroomColours.Hairline)
                 HelpSection(
+                    title = "Collage",
+                    items = listOf(
+                        "Start" to "Select 2–12 photos and tap the mosaic icon in the top bar. They start tiled in rows that suit their shapes.",
+                        "Arrange" to "Tap a photo to select it and drag it to move it; drag its handles to resize it. Edges snap to the canvas and to the other photos. Tile again puts them back in an even grid.",
+                        "Picture" to "With a photo selected, switch Frame to Picture and drag to slide the photo inside its frame; Centre picture resets it. Remove takes it out of the collage.",
+                        "Output" to "1080 × 1080, 4:5, 3:4, 2:3, 9:16, 4:3, 3:2, 1.91:1 or any width × height; gap, frame colour (swatches or any #RRGGBB) and JPEG quality with the file size it comes to.",
+                        "Save" to "Save JPEG writes an sRGB JPEG into _collages at the top of the open folder (beside the photos in Pictures & DCIM), named Collage, Collage-1…",
+                    ),
+                )
+                HorizontalDivider(color = DarkroomColours.Hairline)
+                HelpSection(
                     title = "Send to RawBoy",
                     items = listOf(
                         "RawBoy Pro" to "Tap RawBoy in the viewer or single-photo selection to open in RawBoy.",

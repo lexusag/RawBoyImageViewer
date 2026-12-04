@@ -7,6 +7,7 @@ import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import app.rawboy.viewer.core.BlockCachedSource
 import app.rawboy.viewer.core.ByteSource
+import app.rawboy.viewer.core.CollageFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.FileInputStream
@@ -186,6 +187,24 @@ class LocalSafSource(
 
     override fun uriForShare(docId: String): Uri =
         DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+
+    override suspend fun saveCollage(jpeg: ByteArray, nearDir: String): String? = withContext(Dispatchers.IO) {
+        val dirId = queryChildren(rootDocId, "").firstOrNull { it.isDirectory && it.name == CollageFiles.DIR_NAME }?.docId
+            ?: createDocument(rootDocId, DocumentsContract.Document.MIME_TYPE_DIR, CollageFiles.DIR_NAME)
+            ?: return@withContext null
+        val name = CollageFiles.freeName(queryChildren(dirId, CollageFiles.DIR_NAME).map { it.name })
+        val docId = createDocument(dirId, "image/jpeg", name) ?: return@withContext null
+        val ok = runCatching {
+            resolver.openOutputStream(uriForShare(docId), "wt")?.use { it.write(jpeg) } != null
+        }.getOrDefault(false)
+        if (!ok) {
+            runCatching { DocumentsContract.deleteDocument(resolver, uriForShare(docId)) }
+            return@withContext null
+        }
+        // A provider may have changed the name (it never should, the name is free): report what it holds.
+        val saved = runCatching { DocumentFile.fromSingleUri(context, uriForShare(docId))?.name }.getOrNull() ?: name
+        "${CollageFiles.DIR_NAME}/$saved"
+    }
 
     private fun getOrCreateBinDir(): String? {
         val existing = queryChildren(rootDocId, "").firstOrNull { it.isDirectory && it.name == BIN_DIR_NAME }

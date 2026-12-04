@@ -32,6 +32,7 @@ import app.rawboy.viewer.handoff.AutoImportMode
 import app.rawboy.viewer.core.CullDecision
 import app.rawboy.viewer.core.FlagFilter
 import app.rawboy.viewer.ui.BrowserScreen
+import app.rawboy.viewer.ui.CollageScreen
 import app.rawboy.viewer.ui.CullScreen
 import app.rawboy.viewer.ui.DeleteConfirmDialog
 import app.rawboy.viewer.ui.FullScreenViewer
@@ -159,6 +160,7 @@ class MainActivity : ComponentActivity() {
                         cullCount = { scope -> viewModel.cullCandidates(scope, state).size },
                         cullFolders = { scope -> viewModel.cullFolders(scope, state) },
                         onStartCull = { scope, folder -> viewModel.startCull(scope, folder = folder) },
+                        onCollage = viewModel::openCollage,
                     )
 
                     val viewerId = state.viewerPhotoId
@@ -205,6 +207,16 @@ class MainActivity : ComponentActivity() {
                         onMoveRejectsToBin = viewModel::finishCullMovingRejects,
                         onWriteXmp = { viewModel.requestWriteXmp(false) },
                         onStart = { scope -> viewModel.startCull(scope, fromStart = true, folder = state.cull?.folder) },
+                    )
+                }
+
+                if (state.collageTargets.isNotEmpty() && photoSource != null) {
+                    CollageScreen(
+                        photos = state.collageTargets,
+                        photoSource = photoSource!!,
+                        images = viewModel.images,
+                        onSave = { viewModel.saveCollage(it) },
+                        onClose = viewModel::closeCollage,
                     )
                 }
 
