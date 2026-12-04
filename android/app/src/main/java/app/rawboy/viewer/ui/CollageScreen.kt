@@ -266,6 +266,7 @@ fun CollageScreen(
 
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val wide = maxWidth > maxHeight
+                val controlsMax = maxHeight * 0.45f
                 val canvasArea: @Composable (Modifier) -> Unit = { m ->
                     CollageCanvasView(
                         layout = layout,
@@ -307,7 +308,7 @@ fun CollageScreen(
                 } else {
                     Column(Modifier.fillMaxSize()) {
                         canvasArea(Modifier.fillMaxWidth().weight(1f))
-                        controls(Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.45f))
+                        controls(Modifier.fillMaxWidth().heightIn(max = controlsMax))
                     }
                 }
             }
