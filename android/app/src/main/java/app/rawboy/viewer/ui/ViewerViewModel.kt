@@ -780,7 +780,7 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
             }
             val ok = handOff.sendToRawBoy(saf, targets)
             if (!ok) {
-                handOff.shareSystem(saf, targets, _state.value.prefs.includeJpegsInBatch)
+                handOff.shareSystem(saf, targets, _state.value.prefs.shareRawOriginals, images)
             }
         }
     }
@@ -807,7 +807,7 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
             }
             val ok = handOff.sendToRawBoyAuto(saf, targets, mode, includeJpegs)
             if (!ok) {
-                handOff.shareSystem(saf, targets, includeJpegs)
+                handOff.shareSystem(saf, targets, _state.value.prefs.shareRawOriginals, images)
             }
         }
     }
@@ -816,7 +816,7 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
         val saf = _activePhotoSource.value ?: return
         if (targets.isEmpty()) return
         viewModelScope.launch {
-            handOff.shareSystem(saf, targets, _state.value.prefs.includeJpegsInBatch)
+            handOff.shareSystem(saf, targets, _state.value.prefs.shareRawOriginals, images)
         }
     }
 
@@ -963,6 +963,7 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
     fun setGroupBySubfolders(v: Boolean) = viewModelScope.launch { settings.setGroupBySubfolders(v) }
     fun setAutoAdvance(v: Boolean) = viewModelScope.launch { settings.setAutoAdvance(v) }
     fun setWriteXmpBeforeSend(v: Boolean) = viewModelScope.launch { settings.setWriteXmpBeforeSend(v) }
+    fun setShareRawOriginals(v: Boolean) = viewModelScope.launch { settings.setShareRawOriginals(v) }
     fun setIncludeJpegsInBatch(v: Boolean) = viewModelScope.launch { settings.setIncludeJpegsInBatch(v) }
     fun setEnableBin(v: Boolean) = viewModelScope.launch { settings.setEnableBin(v) }
     fun setCullVolumeKeys(v: Boolean) = viewModelScope.launch { settings.setCullVolumeKeys(v) }

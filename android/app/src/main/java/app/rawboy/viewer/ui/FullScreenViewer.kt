@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -148,6 +149,7 @@ fun FullScreenViewer(
     onPrefetch: (Int, Boolean) -> Unit,
     onSendToRawBoy: (PhotoWithCull) -> Unit,
     onSendToRawBoyAuto: (PhotoWithCull) -> Unit,
+    onShare: (PhotoWithCull) -> Unit,
     onDelete: (PhotoWithCull) -> Unit,
 ) {
     BackHandler(onBack = onClose)
@@ -418,6 +420,9 @@ fun FullScreenViewer(
                             }
                             IconButton(onClick = { onSendToRawBoyAuto(currentPhoto) }) {
                                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send to RawBoy Auto", tint = DarkroomColours.SafelightAmber)
+                            }
+                            IconButton(onClick = { onShare(currentPhoto) }) {
+                                Icon(Icons.Default.Share, contentDescription = "Share", tint = DarkroomColours.PaperWhite)
                             }
                             IconButton(onClick = { onDelete(currentPhoto) }) {
                                 Icon(Icons.Default.Delete, contentDescription = "Delete", tint = DarkroomColours.WarningRed)

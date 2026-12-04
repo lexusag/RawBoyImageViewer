@@ -40,6 +40,8 @@ data class ViewerPrefs(
     val autoAdvanceAfterRating: Boolean = true,
     val writeXmpBeforeSend: Boolean = false,
     val includeJpegsInBatch: Boolean = false,
+    /** Share sheet: send a raw's own file instead of its JPEG. */
+    val shareRawOriginals: Boolean = false,
     val enableBinOption: Boolean = true,
     val lastAutoMode: String = "looks",
     val cullVolumeKeys: Boolean = true,
@@ -60,6 +62,7 @@ class ViewerSettings(private val context: Context) {
         val AUTO_ADVANCE = booleanPreferencesKey("auto_advance")
         val WRITE_XMP_BEFORE_SEND = booleanPreferencesKey("write_xmp_before_send")
         val INCLUDE_JPEGS_IN_BATCH = booleanPreferencesKey("include_jpegs_in_batch")
+        val SHARE_RAW_ORIGINALS = booleanPreferencesKey("share_raw_originals")
         val ENABLE_BIN = booleanPreferencesKey("enable_bin")
         val LAST_AUTO_MODE = stringPreferencesKey("last_auto_mode")
         val CULL_VOLUME_KEYS = booleanPreferencesKey("cull_volume_keys")
@@ -77,6 +80,7 @@ class ViewerSettings(private val context: Context) {
             autoAdvanceAfterRating = p[Keys.AUTO_ADVANCE] ?: true,
             writeXmpBeforeSend = p[Keys.WRITE_XMP_BEFORE_SEND] ?: false,
             includeJpegsInBatch = p[Keys.INCLUDE_JPEGS_IN_BATCH] ?: false,
+            shareRawOriginals = p[Keys.SHARE_RAW_ORIGINALS] ?: false,
             enableBinOption = p[Keys.ENABLE_BIN] ?: true,
             lastAutoMode = p[Keys.LAST_AUTO_MODE] ?: "looks",
             cullVolumeKeys = p[Keys.CULL_VOLUME_KEYS] ?: true,
@@ -102,6 +106,7 @@ class ViewerSettings(private val context: Context) {
     suspend fun setAutoAdvance(v: Boolean) = context.dataStore.edit { it[Keys.AUTO_ADVANCE] = v }
     suspend fun setWriteXmpBeforeSend(v: Boolean) = context.dataStore.edit { it[Keys.WRITE_XMP_BEFORE_SEND] = v }
     suspend fun setIncludeJpegsInBatch(v: Boolean) = context.dataStore.edit { it[Keys.INCLUDE_JPEGS_IN_BATCH] = v }
+    suspend fun setShareRawOriginals(v: Boolean) = context.dataStore.edit { it[Keys.SHARE_RAW_ORIGINALS] = v }
     suspend fun setEnableBin(v: Boolean) = context.dataStore.edit { it[Keys.ENABLE_BIN] = v }
     private fun cullResumeKey(sourceId: Long, scope: String) = longPreferencesKey("cull_resume_${sourceId}_$scope")
 
