@@ -11,6 +11,8 @@
 # channels.)
 name: Publish to Google Play
 
+run-name: Publish to Google Play ${{ inputs.version_name }}
+
 on:
   workflow_dispatch:
     inputs:
@@ -56,6 +58,7 @@ concurrency:
 
 jobs:
   bundle:
+    name: Build bundle ${{ inputs.version_name }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -131,6 +134,7 @@ jobs:
           retention-days: 7
 
   upload:
+    name: Upload to Play ${{ inputs.version_name }}
     needs: bundle
     if: inputs.upload
     runs-on: ubuntu-latest
