@@ -155,6 +155,37 @@ class RawBoyHandOff(
         return launched
     }
 
+    /** The Share sheet for JPEGs made in the app (exports), from copies in the cache. */
+    suspend fun shareJpegs(jpegs: List<Pair<String, ByteArray>>): Boolean {
+        val uris = withContext(Dispatchers.IO) {
+            val dir = File(context.cacheDir, "share")
+            dir.deleteRecursively()
+            dir.mkdirs()
+            jpegs.mapNotNull { (name, bytes) ->
+                runCatching {
+                    val f = File(dir, name)
+                    f.writeBytes(bytes)
+                    FileProvider.getUriForFile(context, "${context.packageName}.share", f)
+                }.getOrNull()
+            }
+        }
+        if (uris.isEmpty()) return false
+        val base = if (uris.size == 1) {
+            Intent(Intent.ACTION_SEND).apply {
+                type = "image/jpeg"
+                putExtra(Intent.EXTRA_STREAM, uris[0])
+                clipData = ClipData.newRawUri("photo", uris[0])
+            }
+        } else {
+            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = "image/jpeg"
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+                clipData = buildClipData(uris)
+            }
+        }.apply { addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        return launchIntent(Intent.createChooser(base, "Share photos").apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
+    }
+
     private suspend fun shareItems(
         source: PhotoSource,
         photos: List<PhotoWithCull>,

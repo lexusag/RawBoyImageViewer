@@ -17,6 +17,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.WindowHeightSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
@@ -32,6 +39,15 @@ import app.rawboy.viewer.handoff.AutoImportMode
 import app.rawboy.viewer.core.CullDecision
 import app.rawboy.viewer.core.FlagFilter
 import app.rawboy.viewer.ui.BrowserScreen
+import app.rawboy.viewer.ui.CollageScreen
+import app.rawboy.viewer.ui.CompareScreen
+import app.rawboy.viewer.ui.CropScreen
+import app.rawboy.viewer.ui.DarkroomColours
+import app.rawboy.viewer.ui.ExportSheet
+import app.rawboy.viewer.ui.MetadataSheet
+import app.rawboy.viewer.ui.RenameSheet
+import app.rawboy.viewer.ui.SlideshowScreen
+import app.rawboy.viewer.ui.TransferSheet
 import app.rawboy.viewer.ui.CullScreen
 import app.rawboy.viewer.ui.DeleteConfirmDialog
 import app.rawboy.viewer.ui.FullScreenViewer
@@ -73,6 +89,14 @@ class MainActivity : ComponentActivity() {
                     contract = ActivityResultContracts.OpenDocumentTree(),
                 ) { uri: Uri? ->
                     if (uri != null) viewModel.setDefaultFolder(uri)
+                }
+
+                var transferMove by rememberSaveable { mutableStateOf(false) }
+                val transferPicker = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.OpenDocumentTree(),
+                ) { uri: Uri? ->
+                    if (uri != null) viewModel.transferTo(uri, transferMove, persist = true)
+                    else viewModel.dismissTransfer()
                 }
 
                 val mediaPermissionLauncher = rememberLauncherForActivityResult(
@@ -159,6 +183,8 @@ class MainActivity : ComponentActivity() {
                         cullCount = { scope -> viewModel.cullCandidates(scope, state).size },
                         cullFolders = { scope -> viewModel.cullFolders(scope, state) },
                         onStartCull = { scope, folder -> viewModel.startCull(scope, folder = folder) },
+                        onCollage = viewModel::openCollage,
+                        onAction = viewModel::photoAction,
                     )
 
                     val viewerId = state.viewerPhotoId
@@ -182,6 +208,7 @@ class MainActivity : ComponentActivity() {
                             onSendToRawBoyAuto = { photo -> viewModel.openAutoSendSheet(listOf(photo)) },
                             onShare = { photo -> viewModel.shareTargets(listOf(photo)) },
                             onDelete = { photo -> viewModel.requestDelete(listOf(photo)) },
+                            onAction = { action, photo -> viewModel.photoAction(action, listOf(photo)) },
                         )
                     }
                 }
@@ -206,6 +233,110 @@ class MainActivity : ComponentActivity() {
                         onWriteXmp = { viewModel.requestWriteXmp(false) },
                         onStart = { scope -> viewModel.startCull(scope, fromStart = true, folder = state.cull?.folder) },
                     )
+                }
+
+                if (state.collageTargets.isNotEmpty() && photoSource != null) {
+                    CollageScreen(
+                        photos = state.collageTargets,
+                        photoSource = photoSource!!,
+                        images = viewModel.images,
+                        onSave = { viewModel.saveCollage(it) },
+                        onClose = viewModel::closeCollage,
+                    )
+                }
+
+                val show = state.slideshow
+                if (show != null && photoSource != null) {
+                    SlideshowScreen(
+                        photos = show.photos,
+                        start = show.start,
+                        photoSource = photoSource!!,
+                        images = viewModel.images,
+                        seconds = state.prefs.slideshowSeconds,
+                        shuffle = state.prefs.slideshowShuffle,
+                        framing = state.prefs.slideshowFraming,
+                        loop = state.prefs.slideshowLoop,
+                        onOptions = viewModel::setSlideshowOptions,
+                        onClose = { viewModel.closeSlideshow() },
+                    )
+                }
+
+                if (state.compareIds.isNotEmpty() && photoSource != null) {
+                    CompareScreen(
+                        ids = state.compareIds,
+                        pool = state.visiblePhotos,
+                        photoSource = photoSource!!,
+                        images = viewModel.images,
+                        onSetIds = viewModel::setCompareIds,
+                        onRate = { id, stars -> viewModel.ratePhotos(listOf(id), stars) },
+                        onFlag = { id, flag -> viewModel.flagPhotos(listOf(id), flag) },
+                        onClose = viewModel::closeCompare,
+                    )
+                }
+
+                val cropPhoto = viewModel.photoById(state.cropPhotoId)
+                if (cropPhoto != null && photoSource != null) {
+                    CropScreen(
+                        photo = cropPhoto,
+                        photoSource = photoSource!!,
+                        images = viewModel.images,
+                        onDone = { turn, crop -> viewModel.saveCrop(cropPhoto, turn, crop) },
+                        onCancel = viewModel::closeCrop,
+                    )
+                }
+
+                if (state.exportTargets.isNotEmpty()) {
+                    ExportSheet(
+                        count = state.exportTargets.size,
+                        initial = state.prefs.export,
+                        onExport = viewModel::export,
+                        onDismiss = viewModel::dismissExport,
+                    )
+                }
+
+                if (state.renameTargets.isNotEmpty()) {
+                    RenameSheet(
+                        count = state.renameTargets.size,
+                        preview = viewModel::renamePlan,
+                        onRename = viewModel::rename,
+                        onDismiss = viewModel::dismissRename,
+                    )
+                }
+
+                if (state.transferTargets.isNotEmpty()) {
+                    TransferSheet(
+                        count = state.transferTargets.size,
+                        canMove = photoSource?.canEdit == true,
+                        initialMove = state.transferMove,
+                        recents = state.prefs.recentDestinations.map { it to viewModel.destinationLabel(it) },
+                        onRecent = { uri, move -> viewModel.transferTo(Uri.parse(uri), move, persist = false) },
+                        onPick = { move ->
+                            transferMove = move
+                            transferPicker.launch(null)
+                        },
+                        onDismiss = viewModel::dismissTransfer,
+                    )
+                }
+
+                val metadataPhoto = viewModel.photoById(state.metadataPhotoId)
+                if (metadataPhoto != null) {
+                    MetadataSheet(
+                        title = metadataPhoto.fileName,
+                        load = { viewModel.allMetadata(metadataPhoto) },
+                        onDismiss = viewModel::closeMetadata,
+                    )
+                }
+
+                state.progress?.let { line ->
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                        Surface(
+                            color = DarkroomColours.GraphiteRaised,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.navigationBarsPadding().padding(bottom = 96.dp),
+                        ) {
+                            Text(line, color = DarkroomColours.PaperWhite, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+                        }
+                    }
                 }
 
                 if (state.pendingDeleteTargets.isNotEmpty() && state.pendingMediaStoreDeleteUris == null) {

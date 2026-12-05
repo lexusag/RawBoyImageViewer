@@ -562,7 +562,7 @@ private fun CullCard(
     modifier: Modifier,
 ) {
     // The grid's thumbnail at once, then the screen-sized picture (usually prefetched already).
-    val preview by produceState<Bitmap?>(initialValue = null, key1 = photo.id) {
+    val preview by produceState<Bitmap?>(initialValue = null, key1 = photo.id, key2 = photo.editKey) {
         val started = SystemClock.elapsedRealtime()
         val ready = images.hasCullBitmap(photoSource, photo)
         if (!ready) value = images.peekThumbnail(photoSource, photo)

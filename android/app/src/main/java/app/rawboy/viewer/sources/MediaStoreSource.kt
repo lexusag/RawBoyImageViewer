@@ -1,6 +1,7 @@
 package app.rawboy.viewer.sources
 
 import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
@@ -8,6 +9,7 @@ import android.provider.MediaStore
 import android.util.Size
 import app.rawboy.viewer.core.BlockCachedSource
 import app.rawboy.viewer.core.ByteSource
+import app.rawboy.viewer.core.CollageFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.FileInputStream
@@ -121,6 +123,42 @@ class MediaStoreSource(
 
     override suspend fun moveToBin(docIds: List<String>): Map<String, String> = emptyMap()
     override suspend fun restoreFromBin(docIds: List<String>): Map<String, String> = emptyMap()
+
+    override suspend fun saveJpeg(jpeg: ByteArray, dirName: String, stem: String, nearDir: String): String? =
+        withContext(Dispatchers.IO) {
+        // The library only takes pictures under Pictures/ or DCIM/; the photos' own folder always is one of them.
+        val top = nearDir.trim('/').ifEmpty { "Pictures" }
+        val base = if (top.startsWith("Pictures") || top.startsWith("DCIM")) top else "Pictures"
+        val relDir = "$base/$dirName/"
+        val taken = ArrayList<String>()
+        runCatching {
+            resolver.query(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),
+                "${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
+                arrayOf(relDir),
+                null,
+            )?.use { c -> while (c.moveToNext()) c.getString(0)?.let(taken::add) }
+        }
+        val name = CollageFiles.freeName(taken, stem)
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, relDir)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = runCatching { resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) }.getOrNull()
+            ?: return@withContext null
+        val ok = runCatching { resolver.openOutputStream(uri, "w")?.use { it.write(jpeg) } != null }.getOrDefault(false)
+        if (!ok) {
+            runCatching { resolver.delete(uri, null, null) }
+            return@withContext null
+        }
+        runCatching {
+            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        }
+        relDir + name
+    }
 
     override fun uriForShare(docId: String): Uri {
         val isVideo = docId.startsWith("vid:")

@@ -10,6 +10,16 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.rawboy.viewer.core.CaptureDate
+import app.rawboy.viewer.core.CropMath
+import app.rawboy.viewer.core.CropRect
+import app.rawboy.viewer.core.ExportOptions
+import app.rawboy.viewer.core.Orientation
+import app.rawboy.viewer.core.PhotoGroup
+import app.rawboy.viewer.core.RenameContext
+import app.rawboy.viewer.core.RenameItem
+import app.rawboy.viewer.core.RenamePlan
+import app.rawboy.viewer.core.RenameReplace
+import app.rawboy.viewer.core.SlideFraming
 import app.rawboy.viewer.core.Bursts
 import app.rawboy.viewer.core.CullDecision
 import app.rawboy.viewer.core.CullMark
@@ -35,11 +45,16 @@ import app.rawboy.viewer.data.ViewerPrefs
 import app.rawboy.viewer.data.ViewerSettings
 import app.rawboy.viewer.handoff.AutoImportMode
 import app.rawboy.viewer.handoff.RawBoyHandOff
+import app.rawboy.viewer.imaging.ExportWriter
 import app.rawboy.viewer.imaging.ImageRepository
+import app.rawboy.viewer.imaging.MetadataTag
+import app.rawboy.viewer.imaging.MetadataTags
+import app.rawboy.viewer.sources.FileTransfer
 import app.rawboy.viewer.sources.LocalSafSource
 import app.rawboy.viewer.sources.MediaStoreSource
 import app.rawboy.viewer.sources.PhotoSource
 import app.rawboy.viewer.xmp.ConflictResolution
+import app.rawboy.viewer.xmp.EditSidecars
 import app.rawboy.viewer.xmp.XmpConflict
 import app.rawboy.viewer.xmp.XmpSyncResult
 import app.rawboy.viewer.xmp.XmpSyncService
@@ -127,7 +142,28 @@ data class ViewerUiState(
     val pendingDeleteTargets: List<PhotoWithCull> = emptyList(),
     val pendingMediaStoreDeleteUris: List<Uri>? = null,
     val cull: CullUiState? = null,
+    /** The photos of the collage being made (empty = the collage editor is closed). */
+    val collageTargets: List<PhotoWithCull> = emptyList(),
+    /** The slideshow playing (null = none). */
+    val slideshow: SlideshowRequest? = null,
+    /** The photos side by side in Compare (empty = closed). */
+    val compareIds: List<Long> = emptyList(),
+    /** Photos waiting for the export sheet, rename dialog, or copy / move sheet (empty = closed). */
+    val exportTargets: List<PhotoWithCull> = emptyList(),
+    val renameTargets: List<PhotoWithCull> = emptyList(),
+    val transferTargets: List<PhotoWithCull> = emptyList(),
+    /** Whether the copy / move sheet opened on Move. */
+    val transferMove: Boolean = false,
+    /** The photo in the crop tool (null = closed). */
+    val cropPhotoId: Long? = null,
+    /** The photo whose All metadata list is open (null = closed). */
+    val metadataPhotoId: Long? = null,
+    /** A long job's progress line ("Exporting 3 of 10"), or null. */
+    val progress: String? = null,
 )
+
+/** A slideshow of [photos] starting at [start]. */
+data class SlideshowRequest(val photos: List<PhotoWithCull>, val start: Int)
 
 class ViewerViewModel(application: Application) : AndroidViewModel(application) {
     private val db = ViewerDatabase.get(application)
@@ -138,6 +174,9 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
     val images = ImageRepository(application)
     val handOff = RawBoyHandOff(application, db.batchDao())
     private val xmpSync = XmpSyncService(photoDao, cullDao)
+    private val editSidecars = EditSidecars(photoDao, db.editDao())
+    private val exportWriter = ExportWriter(application, images)
+    private val transfer = FileTransfer(application)
 
     private val _state = MutableStateFlow(
         ViewerUiState(
@@ -411,6 +450,12 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
                 val currentPhotos = photoDao.observeActiveForSource(sourceEntity.id).first()
                 xmpSync.seedFromExistingSidecars(saf, currentPhotos)
                 sourceDao.markSeeded(sourceEntity.id)
+            }
+            // Turns and crops from the sidecars, once per folder (the Mac app keeps them there).
+            if (!settings.editsSeeded(sourceEntity.id)) {
+                val currentPhotos = photoDao.observeActiveForSource(sourceEntity.id).first()
+                runCatching { editSidecars.seed(saf, currentPhotos) { images.fileOrientation(saf, it) } }
+                settings.setEditsSeeded(sourceEntity.id)
             }
 
             _state.update { it.copy(isScanning = false) }
@@ -818,6 +863,325 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             handOff.shareSystem(saf, targets, _state.value.prefs.shareRawOriginals, images)
         }
+    }
+
+    // --- Collage ---
+
+    /** Opens the collage editor on [targets] (2 to [COLLAGE_MAX_PHOTOS] pictures; videos are left out). */
+    fun openCollage(targets: List<PhotoWithCull>) {
+        val pictures = targets.filter { PhotoFileType.of(it.fileName) != PhotoFileType.VIDEO }
+        if (pictures.size < 2) {
+            showStatus("Select two or more photos to make a collage")
+            return
+        }
+        if (pictures.size > COLLAGE_MAX_PHOTOS) showStatus("A collage takes up to $COLLAGE_MAX_PHOTOS photos: using the first $COLLAGE_MAX_PHOTOS")
+        _state.update { it.copy(collageTargets = pictures.take(COLLAGE_MAX_PHOTOS)) }
+    }
+
+    fun closeCollage() = _state.update { it.copy(collageTargets = emptyList()) }
+
+    /** Saves a rendered collage into `_collages`; returns where it went, or null. */
+    suspend fun saveCollage(jpeg: ByteArray): String? {
+        val src = _activePhotoSource.value ?: return null
+        val near = _state.value.collageTargets.firstOrNull()?.folderPath ?: ""
+        val saved = src.saveCollage(jpeg, near) ?: return null
+        showStatus("Saved collage $saved")
+        refreshFolder()
+        return saved
+    }
+
+    /** Runs a More-menu [action] on [targets] (the viewer's photo, or the grid's selection). */
+    fun photoAction(action: PhotoAction, targets: List<PhotoWithCull>) {
+        when (action) {
+            PhotoAction.SLIDESHOW ->
+                if (targets.size > 1) startSlideshow(targets) else startSlideshow(_state.value.visiblePhotos, targets.firstOrNull()?.id)
+            PhotoAction.COMPARE -> openCompare(targets)
+            PhotoAction.ROTATE_LEFT -> rotate(targets, clockwise = false)
+            PhotoAction.ROTATE_RIGHT -> rotate(targets, clockwise = true)
+            PhotoAction.CROP -> targets.firstOrNull()?.let { openCrop(it) }
+            PhotoAction.EXPORT -> openExport(targets)
+            PhotoAction.COPY_TO -> openTransfer(targets, move = false)
+            PhotoAction.MOVE_TO -> openTransfer(targets, move = true)
+            PhotoAction.RENAME -> openRename(targets)
+            PhotoAction.METADATA -> _state.update { it.copy(metadataPhotoId = targets.firstOrNull()?.id) }
+        }
+    }
+
+    fun closeMetadata() = _state.update { it.copy(metadataPhotoId = null) }
+
+    /** The photo with [id] as the database has it now (edits included). */
+    fun photoById(id: Long?): PhotoWithCull? = id?.let { i -> _state.value.allPhotos.firstOrNull { it.id == i } }
+
+    // --- Slideshow ---
+
+    /** Plays [photos] (videos left out) from [startId], or from the first. */
+    fun startSlideshow(photos: List<PhotoWithCull>, startId: Long? = null) {
+        val pictures = photos.filter { PhotoFileType.of(it.fileName) != PhotoFileType.VIDEO }
+        if (pictures.isEmpty()) {
+            showStatus("No photos to show")
+            return
+        }
+        val start = pictures.indexOfFirst { it.id == startId }.coerceAtLeast(0)
+        _state.update { it.copy(slideshow = SlideshowRequest(pictures, start)) }
+    }
+
+    fun closeSlideshow() = _state.update { it.copy(slideshow = null) }
+
+    fun setSlideshowOptions(seconds: Int, shuffle: Boolean, framing: SlideFraming, loop: Boolean) =
+        viewModelScope.launch { settings.setSlideshow(seconds, shuffle, framing, loop) }
+
+    // --- Compare ---
+
+    /** Compares 2-4 photos; one photo is compared with the next in the grid. */
+    fun openCompare(targets: List<PhotoWithCull>) {
+        val pictures = targets.filter { PhotoFileType.of(it.fileName) != PhotoFileType.VIDEO }
+        val visible = _state.value.visiblePhotos.filter { PhotoFileType.of(it.fileName) != PhotoFileType.VIDEO }
+        val ids = when {
+            pictures.size >= 2 -> pictures.take(4).map { it.id }
+            pictures.size == 1 -> {
+                val i = visible.indexOfFirst { it.id == pictures[0].id }
+                listOfNotNull(pictures[0].id, visible.getOrNull(i + 1)?.id)
+            }
+            else -> emptyList()
+        }
+        if (ids.size < 2) {
+            showStatus("Compare needs two photos")
+            return
+        }
+        if (pictures.size > 4) showStatus("Compare shows up to 4 photos: using the first 4")
+        _state.update { it.copy(compareIds = ids) }
+    }
+
+    fun setCompareIds(ids: List<Long>) = _state.update { it.copy(compareIds = ids) }
+    fun closeCompare() = _state.update { it.copy(compareIds = emptyList()) }
+
+    // --- Turn and crop ---
+
+    /** Turns [targets] a quarter clockwise (or anticlockwise), their crops with them; kept in their sidecars. */
+    fun rotate(targets: List<PhotoWithCull>, clockwise: Boolean) {
+        val src = _activePhotoSource.value ?: return
+        val pictures = targets.filter { PhotoFileType.of(it.fileName) != PhotoFileType.VIDEO }
+        if (pictures.isEmpty()) return
+        viewModelScope.launch {
+            var local = 0
+            for (p in pictures) {
+                val step = if (clockwise) Orientation.CLOCKWISE else Orientation.ANTICLOCKWISE
+                val crop = p.crop?.let { CropMath.rotate(it, if (clockwise) 1 else 3) }
+                val wrote = editSidecars.save(src, p, p.turn.then(step), crop) { images.fileOrientation(src, p) }
+                if (!wrote) local++
+            }
+            if (local > 0 && !src.canEdit) showStatus("Turned in the app only: the media library's sidecars can't be written")
+        }
+    }
+
+    fun openCrop(photo: PhotoWithCull) {
+        if (PhotoFileType.of(photo.fileName) == PhotoFileType.VIDEO) return
+        _state.update { it.copy(cropPhotoId = photo.id) }
+    }
+
+    fun closeCrop() = _state.update { it.copy(cropPhotoId = null) }
+
+    /** Saves [photo]'s turn and crop (null = whole photo) from the crop tool. */
+    fun saveCrop(photo: PhotoWithCull, turn: Orientation, crop: CropRect?) {
+        val src = _activePhotoSource.value ?: return
+        _state.update { it.copy(cropPhotoId = null) }
+        viewModelScope.launch {
+            val wrote = editSidecars.save(src, photo, turn, crop) { images.fileOrientation(src, photo) }
+            if (!wrote && !src.canEdit) showStatus("Cropped in the app only: the media library's sidecars can't be written")
+        }
+    }
+
+    // --- Export ---
+
+    fun openExport(targets: List<PhotoWithCull>) {
+        val pictures = targets.filter { PhotoFileType.of(it.fileName) != PhotoFileType.VIDEO }
+        if (pictures.isEmpty()) {
+            showStatus("Select photos to export")
+            return
+        }
+        _state.update { it.copy(exportTargets = pictures) }
+    }
+
+    fun dismissExport() = _state.update { it.copy(exportTargets = emptyList()) }
+
+    /** Exports the export sheet's photos as JPEGs into `_export`; [share] then opens the Share sheet on them. */
+    fun export(options: ExportOptions, share: Boolean) {
+        val src = _activePhotoSource.value ?: return
+        val targets = _state.value.exportTargets
+        _state.update { it.copy(exportTargets = emptyList()) }
+        viewModelScope.launch {
+            settings.setExport(options)
+            var done = 0
+            val failed = ArrayList<String>()
+            val shared = ArrayList<Pair<String, ByteArray>>()
+            for ((i, p) in targets.withIndex()) {
+                _state.update { it.copy(progress = "Exporting ${i + 1} of ${targets.size}") }
+                val jpeg = exportWriter.jpeg(src, p, options)
+                val saved = jpeg?.let {
+                    src.saveJpeg(it, ExportOptions.FOLDER_NAME, PhotoGroups.stem(p.fileName), p.folderPath)
+                }
+                if (saved == null) failed.add(p.fileName) else {
+                    done++
+                    if (share && jpeg != null) shared.add(saved.substringAfterLast('/') to jpeg)
+                }
+            }
+            _state.update { it.copy(progress = null) }
+            showStatus(
+                if (failed.isEmpty()) "Exported $done photo${if (done == 1) "" else "s"} to ${ExportOptions.FOLDER_NAME}"
+                else "Exported $done; could not export ${failed.joinToString(", ")}",
+            )
+            if (done > 0) refreshFolder()
+            if (shared.isNotEmpty()) handOff.shareJpegs(shared)
+        }
+    }
+
+    // --- Rename ---
+
+    fun openRename(targets: List<PhotoWithCull>) {
+        val src = _activePhotoSource.value ?: return
+        if (!src.canEdit) {
+            showStatus("Renaming works in a picked folder, not in Pictures & DCIM")
+            return
+        }
+        if (targets.isEmpty()) return
+        _state.update { it.copy(renameTargets = targets) }
+    }
+
+    fun dismissRename() = _state.update { it.copy(renameTargets = emptyList()) }
+
+    /** What [template] would do to the rename dialog's photos (for its preview), with each photo's context. */
+    suspend fun renamePlan(
+        template: String,
+        start: Int,
+        literal: Boolean,
+        replace: RenameReplace,
+    ): List<RenameItem> = withContext(Dispatchers.IO) {
+        val targets = _state.value.renameTargets
+        val all = _state.value.allPhotos
+        val photos = targets.map { p ->
+            val group = PhotoGroup(
+                stem = PhotoGroups.stem(p.fileName),
+                main = p.fileName,
+                companions = p.companionNames.split('\n').filter { it.isNotEmpty() },
+                sidecars = p.sidecarNames.split('\n').filter { it.isNotEmpty() },
+            )
+            group to renameContext(p)
+        }
+        // Every file name in the photos' folders: what a new name must not take.
+        val folders = targets.map { it.folderPath }.toSet()
+        val existing = all.filter { it.folderPath in folders }.flatMap { p ->
+            listOf(p.fileName) + p.companionNames.split('\n') + p.sidecarNames.split('\n')
+        }.filter { it.isNotEmpty() }
+        RenamePlan.make(photos, template, start, existing, literal, replace)
+    }
+
+    private val renameContexts = HashMap<Long, RenameContext>()
+
+    private suspend fun renameContext(p: PhotoWithCull): RenameContext = renameContexts.getOrPut(p.id) {
+        val d = _activePhotoSource.value?.let { images.renameFacts(it, p) }
+        RenameContext(
+            fileName = p.fileName,
+            camera = d?.camera,
+            lens = d?.lens,
+            iso = d?.iso,
+            date = p.captureDate,
+            folder = p.folderPath.substringAfterLast('/').ifEmpty { _state.value.activeSource?.label },
+        )
+    }
+
+    fun rename(template: String, start: Int, literal: Boolean, replace: RenameReplace) {
+        val src = _activePhotoSource.value ?: return
+        viewModelScope.launch {
+            val items = renamePlan(template, start, literal, replace)
+            if (!RenamePlan.canApply(items)) return@launch
+            val targets = _state.value.renameTargets
+            _state.update { it.copy(renameTargets = emptyList(), progress = "Renaming…") }
+            val sidecars = withContext(Dispatchers.IO) {
+                src.listFiles().filter { !it.isDirectory && PhotoGroups.isSidecar(it.name) }
+                    .associateBy { "${it.parentDir.lowercase()}/${it.name.lowercase()}" }
+            }
+            var done = 0
+            val failed = ArrayList<String>()
+            for ((item, p) in items.zip(targets)) {
+                if (item.status != RenameItem.Status.Ok) continue
+                val compIds = p.companionDocIds.split('\n')
+                val compNames = p.companionNames.split('\n')
+                var ok = true
+                for ((old, new) in item.files) {
+                    if (old == new) continue
+                    val docId = when {
+                        old == p.fileName -> p.docId
+                        old in compNames -> compIds.getOrNull(compNames.indexOf(old))
+                        else -> sidecars["${p.folderPath.lowercase()}/${old.lowercase()}"]?.docId
+                    } ?: continue
+                    if (src.renameDocument(docId, new) == null) ok = false
+                }
+                if (ok) done++ else failed.add(p.fileName)
+            }
+            renameContexts.clear()
+            _state.update { it.copy(progress = null) }
+            showStatus(if (failed.isEmpty()) "Renamed $done photo${if (done == 1) "" else "s"}" else "Renamed $done; could not rename ${failed.joinToString(", ")}")
+            refreshFolder()
+        }
+    }
+
+    // --- Copy / Move to ---
+
+    fun openTransfer(targets: List<PhotoWithCull>, move: Boolean = false) {
+        if (targets.isEmpty()) return
+        _state.update { it.copy(transferTargets = targets, transferMove = move) }
+    }
+
+    fun dismissTransfer() = _state.update { it.copy(transferTargets = emptyList()) }
+
+    fun destinationLabel(uri: String): String = runCatching { transfer.label(Uri.parse(uri)) }.getOrDefault(uri)
+
+    /** Copies (or moves) the transfer sheet's photos into the folder [treeUri] (from the system picker or the recents). */
+    fun transferTo(treeUri: Uri, move: Boolean, persist: Boolean) {
+        val src = _activePhotoSource.value ?: return
+        val targets = _state.value.transferTargets
+        _state.update { it.copy(transferTargets = emptyList()) }
+        if (targets.isEmpty()) return
+        viewModelScope.launch {
+            if (persist) {
+                runCatching {
+                    getApplication<Application>().contentResolver.takePersistableUriPermission(
+                        treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                    )
+                }
+            }
+            settings.addRecentDestination(treeUri.toString())
+            val doMove = move && src.canEdit
+            val verb = if (doMove) "Moving" else "Copying"
+            val result = runCatching {
+                transfer.run(src, targets, treeUri, doMove) { i ->
+                    _state.update { it.copy(progress = "$verb ${i + 1} of ${targets.size}") }
+                }
+            }.getOrNull()
+            _state.update { it.copy(progress = null) }
+            val where = destinationLabel(treeUri.toString())
+            showStatus(
+                when {
+                    result == null -> "Could not reach $where"
+                    result.failed.isEmpty() -> "${if (doMove) "Moved" else "Copied"} ${result.done} to $where" +
+                        if (result.renamed > 0) " (${result.renamed} numbered: the name was taken)" else ""
+                    else -> "${if (doMove) "Moved" else "Copied"} ${result.done}; failed: ${result.failed.joinToString(", ")}"
+                },
+            )
+            if (doMove) refreshFolder()
+            if (move && !src.canEdit) showStatus("Copied: moving works in a picked folder, not in Pictures & DCIM")
+        }
+    }
+
+    // --- All metadata ---
+
+    suspend fun allMetadata(photo: PhotoWithCull): List<MetadataTag> = withContext(Dispatchers.IO) {
+        val src = _activePhotoSource.value ?: return@withContext emptyList()
+        val exif = images.allMetadata(src, photo)
+        val sidecar = photo.sidecarNames.split('\n').firstOrNull { it.isNotEmpty() }?.let { name ->
+            src.findChildByName(name, photo.folderPath)?.let { src.readText(it.docId) }
+        }
+        exif + (sidecar?.let { MetadataTags.readXmp(it) } ?: emptyList())
     }
 
     // --- Optional _bin move / restore ---

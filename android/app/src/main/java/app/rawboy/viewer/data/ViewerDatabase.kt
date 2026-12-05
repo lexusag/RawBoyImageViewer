@@ -13,6 +13,10 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import app.rawboy.viewer.core.CropRect
+import app.rawboy.viewer.core.Orientation
 import kotlinx.coroutines.flow.Flow
 
 @Entity(
@@ -84,6 +88,30 @@ data class CullEntity(
         get() = updatedAt > xmpWrittenAt && (stars != xmpStars || flag != xmpFlag)
 }
 
+/**
+ * A photo's turn and crop, as the Mac app keeps them in its sidecar: [orientation] is EXIF 1..8 on top of the file's
+ * own orientation (1 = none), [crop] "l,t,r,b" fractions of the turned photo (null = whole). Written to the sidecar at
+ * once where the folder can be written (`tiff:Orientation`, and `rawboy:Develop` for a crop), and applied to every
+ * picture the app shows, shares and exports.
+ */
+@Entity(
+    tableName = "edits",
+    foreignKeys = [
+        ForeignKey(
+            entity = PhotoEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["photoId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class EditEntity(
+    @PrimaryKey val photoId: Long,
+    val orientation: Int = 1,
+    val crop: String? = null,
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
 @Entity(tableName = "batches")
 data class BatchEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -136,7 +164,18 @@ data class PhotoWithCull(
     val xmpStars: Int?,
     val xmpFlag: Int?,
     val sentToAutoCount: Int,
+    /** EXIF 1..8 on top of the file's own orientation; null = none (see [EditEntity]). */
+    val editOrientation: Int? = null,
+    val editCrop: String? = null,
 ) {
+    /** The turn on top of the file's own orientation. */
+    val turn: Orientation get() = Orientation.fromExif(editOrientation ?: 1)
+    val crop: CropRect? get() = CropRect.decode(editCrop)
+    val hasEdits: Boolean get() = (editOrientation ?: 1) != 1 || crop != null
+
+    /** Changes whenever the pictures the app makes of this photo change (part of the cache keys). */
+    val editKey: String get() = if (hasEdits) "|o${editOrientation ?: 1}|c${editCrop ?: ""}" else ""
+
     val effectiveStars: Int get() = stars ?: 0
     val effectiveFlag: Int get() = flag ?: 0
     val folderPath: String get() = relPath.substringBeforeLast('/', "")
@@ -180,10 +219,12 @@ interface PhotoDao {
         SELECT p.id, p.sourceId, p.relPath, p.docId, p.companionNames, p.companionDocIds, p.sidecarNames,
                p.size, p.mtime, p.captureDate, p.groupKey, p.inBin,
                c.stars, c.flag, c.updatedAt, c.xmpWrittenAt, c.xmpStars, c.xmpFlag,
+               e.orientation AS editOrientation, e.crop AS editCrop,
                (SELECT COUNT(*) FROM batch_items bi JOIN batches b ON b.id = bi.batchId
                 WHERE bi.photoId = p.id AND b.target = 'rawboy_auto') AS sentToAutoCount
         FROM photos p
         LEFT JOIN culls c ON c.photoId = p.id
+        LEFT JOIN edits e ON e.photoId = p.id
         WHERE p.sourceId = :sourceId AND p.orphanedAt IS NULL AND p.inBin = 0
         """
     )
@@ -194,9 +235,11 @@ interface PhotoDao {
         SELECT p.id, p.sourceId, p.relPath, p.docId, p.companionNames, p.companionDocIds, p.sidecarNames,
                p.size, p.mtime, p.captureDate, p.groupKey, p.inBin,
                c.stars, c.flag, c.updatedAt, c.xmpWrittenAt, c.xmpStars, c.xmpFlag,
+               e.orientation AS editOrientation, e.crop AS editCrop,
                0 AS sentToAutoCount
         FROM photos p
         LEFT JOIN culls c ON c.photoId = p.id
+        LEFT JOIN edits e ON e.photoId = p.id
         WHERE p.sourceId = :sourceId AND p.orphanedAt IS NULL AND p.inBin = 1
         """
     )
@@ -246,6 +289,18 @@ interface CullDao {
 }
 
 @Dao
+interface EditDao {
+    @Query("SELECT * FROM edits WHERE photoId = :photoId LIMIT 1")
+    suspend fun get(photoId: Long): EditEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(edit: EditEntity)
+
+    @Query("DELETE FROM edits WHERE photoId = :photoId")
+    suspend fun delete(photoId: Long)
+}
+
+@Dao
 interface BatchDao {
     @Insert
     suspend fun insertBatch(batch: BatchEntity): Long
@@ -261,8 +316,9 @@ interface BatchDao {
         CullEntity::class,
         BatchEntity::class,
         BatchItemEntity::class,
+        EditEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class ViewerDatabase : RoomDatabase() {
@@ -270,9 +326,21 @@ abstract class ViewerDatabase : RoomDatabase() {
     abstract fun photoDao(): PhotoDao
     abstract fun cullDao(): CullDao
     abstract fun batchDao(): BatchDao
+    abstract fun editDao(): EditDao
 
     companion object {
         @Volatile private var instance: ViewerDatabase? = null
+
+        /** Version 2 adds the turns and crops ([EditEntity]); ratings and everything else stay as they are. */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `edits` (`photoId` INTEGER NOT NULL, `orientation` INTEGER NOT NULL, " +
+                        "`crop` TEXT, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`photoId`), " +
+                        "FOREIGN KEY(`photoId`) REFERENCES `photos`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+                )
+            }
+        }
 
         fun get(context: Context): ViewerDatabase =
             instance ?: synchronized(this) {
@@ -280,7 +348,7 @@ abstract class ViewerDatabase : RoomDatabase() {
                     context.applicationContext,
                     ViewerDatabase::class.java,
                     "rawboy_viewer.db",
-                ).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2).build().also { instance = it }
             }
     }
 }
