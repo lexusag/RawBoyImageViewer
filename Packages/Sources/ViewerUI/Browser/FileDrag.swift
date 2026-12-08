@@ -1,4 +1,5 @@
 import AppKit
+import RawBoyBrowseKit
 import SwiftUI
 
 /// Multi-file drag source for grid tiles and list rows. SwiftUI's `.onDrag` can only place a single item on the
