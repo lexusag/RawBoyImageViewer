@@ -37,6 +37,39 @@ extension View {
     }
 }
 
+extension View {
+    /// Makes a folder tile or row (or the "Up a folder" one) a drop target for files and folders.
+    @ViewBuilder
+    func dropOnFolder(_ entry: GridEntry, app: AppModel) -> some View {
+        switch entry {
+        case .folder(let url): modifier(FolderDropModifier(destination: url, app: app))
+        case .parent(let url): modifier(FolderDropModifier(destination: url, app: app))
+        case .photo: self
+        }
+    }
+}
+
+private struct FolderDropModifier: ViewModifier {
+    let destination: URL
+    let app: AppModel
+    @State private var targeted = false
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(
+                RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
+                    .strokeBorder(Theme.amber, lineWidth: 2)
+                    .opacity(targeted ? 1 : 0)
+                    .allowsHitTesting(false)
+            )
+            .dropDestination(for: URL.self) { urls, _ in
+                app.dropOnFolderTile(urls, destination)
+            } isTargeted: {
+                targeted = $0
+            }
+    }
+}
+
 private struct FileDragModifier: ViewModifier {
     let entry: GridEntry
     let app: AppModel

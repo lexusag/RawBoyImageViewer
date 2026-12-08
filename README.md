@@ -41,6 +41,7 @@ RAW + JPEG pair is one photo. Videos (MP4, MOV, M4V, MKV, AVI, WebM, MTS) show i
 | Photo menu, right-click | Right-clicking an unselected photo or folder selects it first; right-clicking a selected one keeps the whole selection. Send to RawBoy Pro (opens the first selected photo in the editor) and Send to RawBoy Auto (Looks, Film or As is) at the top, for raws, JPEG, HEIC, PNG and TIFF; Copy to / Move to a folder (recent ones remembered; moves undo), Share, Send to RawBoy Auto in the menu bar (⇧⌘A, adds the selection to RawBoy Desktop's Auto batch as Looks, Film or As is: asked each time, the last choice first), Send to ▸ right under the RawBoy entries (Reblum when installed, others added in Settings › Files; on a folder it sends the photos directly inside it, and lists RawBoy Auto too) |
 | Right-click › Reset Sidecars… | Moves the selected photos' XMP sidecars to the Trash after asking, clearing ratings, rotations and crops; ⌘Z puts them back |
 | Drag photos or folders onto a folder in the sidebar | Moves the selection there (with JPEGs and sidecars; undoes). Copies instead with Option held, or across drives |
+| Drag photos or folders onto a folder tile or row in the browser (or "Up a folder") | Same as the sidebar: moves the selection into that folder, Option copies. A folder can't go into itself. Files dragged in from Finder are copied in |
 | ⌘↑, ⌫ | Up a folder |
 | C | Compare the selection (2–4 photos; one photo is compared with the next) |
 | S | Slideshow from the selection |
