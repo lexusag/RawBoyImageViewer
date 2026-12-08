@@ -378,6 +378,20 @@ extension AppModel {
         return true
     }
 
+    /// A drop on a folder tile or row in the browser (or its "Up a folder" tile). Our own drag moves (copies with
+    /// Option or across volumes), like a drop on Places; a drag from Finder or another app is copied in.
+    func dropOnFolderTile(_ urls: [URL], _ destination: URL) -> Bool {
+        if let set = drag {
+            // A folder can't be dropped on itself, nor on another folder of the same drag.
+            guard !set.folders.contains(where: { $0.standardizedFileURL == destination.standardizedFileURL })
+            else { return false }
+            return dropOnPlace(urls, destination)
+        }
+        let fileURLs = urls.filter(\.isFileURL)
+        guard !fileURLs.isEmpty else { return false }
+        return copyIn(fileURLs, into: destination, verb: "Copied")
+    }
+
     private static func sameVolume(_ a: URL, _ b: URL) -> Bool {
         let key = URLResourceKey.volumeIdentifierKey
         guard let x = try? a.resourceValues(forKeys: [key]).volumeIdentifier as? NSObject,

@@ -28,6 +28,7 @@ struct PhotoList: View {
                                 .selectOnRightClick(entry.id, enabled: !entry.isParent, browser: browser)
                                 .modifier(MarqueeCell(id: entry.id, enabled: !entry.isParent))
                                 .dragFiles(entry, enabled: !entry.isParent, app: app)
+                                .dropOnFolder(entry, app: app)
                                 .gesture(
                                     TapGesture(count: 2).onEnded { open(entry.id) }
                                         .exclusively(

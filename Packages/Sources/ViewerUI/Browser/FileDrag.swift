@@ -1,4 +1,5 @@
 import AppKit
+import RawBoyBrowseKit
 import SwiftUI
 
 /// Multi-file drag source for grid tiles and list rows. SwiftUI's `.onDrag` can only place a single item on the
@@ -34,6 +35,39 @@ extension View {
     @ViewBuilder
     func dragFiles(_ entry: GridEntry, enabled: Bool, app: AppModel) -> some View {
         if enabled { modifier(FileDragModifier(entry: entry, app: app)) } else { self }
+    }
+}
+
+extension View {
+    /// Makes a folder tile or row (or the "Up a folder" one) a drop target for files and folders.
+    @ViewBuilder
+    func dropOnFolder(_ entry: GridEntry, app: AppModel) -> some View {
+        switch entry {
+        case .folder(let url): modifier(FolderDropModifier(destination: url, app: app))
+        case .parent(let url): modifier(FolderDropModifier(destination: url, app: app))
+        case .photo: self
+        }
+    }
+}
+
+private struct FolderDropModifier: ViewModifier {
+    let destination: URL
+    let app: AppModel
+    @State private var targeted = false
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(
+                RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
+                    .strokeBorder(Theme.amber, lineWidth: 2)
+                    .opacity(targeted ? 1 : 0)
+                    .allowsHitTesting(false)
+            )
+            .dropDestination(for: URL.self) { urls, _ in
+                app.dropOnFolderTile(urls, destination)
+            } isTargeted: {
+                targeted = $0
+            }
     }
 }
 
