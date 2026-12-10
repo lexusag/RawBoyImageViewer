@@ -37,6 +37,11 @@ enum ViewerKeys {
     private static let right: UInt16 = 124
     private static let down: UInt16 = 125
     private static let up: UInt16 = 126
+    /// + is shift-= on ANSI layouts; the key itself (24) is zoom in with or without shift. Then − and the numpad's.
+    private static let equals: UInt16 = 24
+    private static let minus: UInt16 = 27
+    private static let keypadPlus: UInt16 = 69
+    private static let keypadMinus: UInt16 = 78
 
     static func command(for event: NSEvent) -> ViewerCommand? {
         // Leave ⌘ and ⌃ shortcuts to the menus (⌘⌫ will be Move to Trash).
@@ -58,6 +63,8 @@ enum ViewerKeys {
         case home: return .first
         case end: return .last
         case z: return .toggleZoom
+        case equals, keypadPlus: return .zoomIn
+        case minus, keypadMinus: return .zoomOut
         case escape: return .dismiss
         case g, returnKey, enter: return .close
         case f: return .toggleFullScreen

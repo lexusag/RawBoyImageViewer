@@ -441,6 +441,12 @@ final class ImageCanvasView: NSView {
         setZoom(math.toggled(zoom, around: anchor ?? .zero))
     }
 
+    /// + / −: one step (the wheel's 1.25×) around the centre; zooming out stops at fit.
+    func zoomStep(in zoomingIn: Bool) {
+        guard let math else { return }
+        setZoom(math.zoomed(zoom, to: zoom.scale * (zoomingIn ? 1.25 : 1 / 1.25), around: .zero))
+    }
+
     // MARK: Bottom band
 
     /// `.previous`/`.next` when [event] is in the bottom band and the photo fits.
@@ -502,6 +508,8 @@ final class ImageCanvasView: NSView {
         guard let command = ViewerKeys.command(for: event) else { return super.keyDown(with: event) }
         if command == .toggleZoom {
             toggleZoom()
+        } else if command == .zoomIn || command == .zoomOut {
+            zoomStep(in: command == .zoomIn)
         } else {
             onCommand?(command)
         }
