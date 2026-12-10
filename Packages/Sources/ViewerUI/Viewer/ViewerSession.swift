@@ -422,6 +422,8 @@ final class ViewerSession {
         case .last: go(to: photos.count - 1)
         case .go(let target): go(to: target)
         case .toggleZoom: controller?.canvas.toggleZoom()
+        case .zoomIn: controller?.canvas.zoomStep(in: true)
+        case .zoomOut: controller?.canvas.zoomStep(in: false)
         case .dismiss:
             if model.isSlideshow {
                 stopSlideshow()

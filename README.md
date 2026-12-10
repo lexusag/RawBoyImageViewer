@@ -91,6 +91,7 @@ photo and the right half to the next (hold to keep going).
 | ← ↑ ⌫, wheel up, swipe right, bottom left | Previous photo |
 | Home / End | First / last photo |
 | Z, smart zoom | Fit ↔ 1:1 at the pointer |
+| + / −, numpad + / − | Zoom in / out around the centre |
 | Double-click | Back to the browser (Compare and the crop tool keep the zoom toggle) |
 | Right-click | Send to RawBoy Pro (the editor) or RawBoy Auto (Looks, Film, As is), any file type; Send to ▸ (apps), Rotate, Export…, Show in Finder, Back to Browser, Move to Trash… |
 | Press and hold | 1:1 at the pointer while held; drag to look around, release to fit again |

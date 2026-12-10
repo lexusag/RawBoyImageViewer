@@ -44,6 +44,9 @@ public enum ViewerCommand: Equatable, Sendable {
     case go(to: Int)
     /// Fit ↔ 1:1 at the pointer (or the centre).
     case toggleZoom
+    /// + / − (also the numpad's): zoom in or out a step around the centre.
+    case zoomIn
+    case zoomOut
     /// Esc: closes showing panels first, then the viewer.
     case dismiss
     /// Back to the start screen (the browser, later).
