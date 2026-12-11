@@ -1,7 +1,8 @@
 # RawBoy Viewer
 
-A fast photo viewer and culling tool for macOS, from the RawBoy family. The photo fills the screen; the controls wait at its
-edges:
+A fast photo viewer and culling tool for macOS and Android, from the RawBoy family. This page covers the Mac app; the
+Android app is described under [RawBoy Viewer for Android](#android) below. On the Mac the photo fills the screen; the
+controls wait at its edges:
 
 - **Right edge:** photo details, EXIF and histogram; *All metadata* lists every tag the file holds (EXIF, GPS, makers'
   notes, DNG, XMP, custom ones too) in groups you can fold and search, and copy
@@ -15,7 +16,7 @@ Ratings go into XMP sidecars that RawBoy Browser, Lightroom, Capture One and dar
 
 The browser opens on the last folder you looked at. Pick a folder on the left (recent folders (with up to three parent folders shown; right-click › Pin to Recent keeps a folder at the top; the pin beside Recent (and Favourites) keeps that list in view while the rest scrolls), then Pictures, Desktop,
 cloud storage and other drives, each opening into its subfolders), drop one on the window, or press ⌘O. Photos show
-in the order they were shot (or by name), from the cameras' own previews, so a folder of raws appears in seconds; a
+in the order they were shot, or by name (the sort control in the toolbar: Shoot date or Name), from the cameras' own previews, so a folder of raws appears in seconds; a
 RAW + JPEG pair is one photo. Videos (MP4, MOV, M4V, MKV, AVI, WebM, MTS) show in the grid with a still from about a second in and a VIDEO badge; they open in your default player, and the viewer and Compare step over them. Files that are only in the cloud show a cloud and aren't downloaded until opened.
 
 | In the browser | |
@@ -116,10 +117,26 @@ A RAW + JPEG pair is one photo, shown from the raw.
 
 Status: early development (see [PLAN.md](PLAN.md)). Windows comes later.
 
+## Android
+
+RawBoy Viewer for Android (package `app.rawboy.viewer`) brings the same culling to phones and tablets. Folders are picked
+through the system file picker (internal storage, SD cards, card readers). It has:
+
+- a fast photo grid and full-screen viewer from the cameras' embedded previews, with RAW + JPEG grouping, sort by date or
+  name in either direction, a fast-scroll thumb, pinch and double-tap zoom, swipe down to close, and EXIF details with a histogram
+- ratings (stars, Pick, Reject), filters, undo and `_bin`, written to the same XMP sidecars as the Mac app
+- swipe culling (right = Pick, left = Reject, up = skip, down = undo), with Best of N for bursts and a full-resolution preview
+- Send to RawBoy (Pro, one photo) and RawBoy Auto (a batch), and Share to any app (raws go as JPEG unless you choose otherwise)
+- collage, slideshow, Compare, rotate and crop, export (including the Instagram preset), copy and move to, rename, and all metadata
+
+The full list, build steps and signing are in [android/README.md](android/README.md); publishing to Google Play is in
+[docs/google-play.md](docs/google-play.md).
+
 ## Releasing
 
 `tools/release.sh <version>` makes a DMG; signing and notarizing need a Developer ID: see
-[docs/releasing.md](docs/releasing.md).
+[docs/releasing.md](docs/releasing.md). A pull request merged with a `release:patch`, `release:minor` or `release:major` label starts the Create release workflow, which
+publishes the Mac DMG and the Android APK; Google Play uploads are a separate, manual workflow ([docs/google-play.md](docs/google-play.md)).
 
 ## Building
 
