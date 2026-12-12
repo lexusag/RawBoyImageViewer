@@ -15,7 +15,11 @@ final class CropToolState {
         didSet { applyAspect() }
     }
     /// The turned photo's size in pixels (aspect ratios are in pixels).
-    let frameSize: Size2D
+    private(set) var frameSize: Size2D
+    /// A quarter turn in the tool (true: clockwise): the photo is shown turned; Done keeps the turn, Cancel drops it.
+    var onTurn: (Bool) -> Void = { _ in }
+    /// While turning, the crop is turned with the photo, not reshaped to the aspect.
+    @ObservationIgnored private var turning = false
     var onDone: (CropRect) -> Void = { _ in }
     var onCancel: () -> Void = {}
     /// Applies the crop and also writes the cropped photo as a new file.
@@ -35,7 +39,20 @@ final class CropToolState {
     var ratio: Double? { aspect.ratio(frameWidth: frameSize.width, frameHeight: frameSize.height, portrait: portrait) }
 
     private func applyAspect() {
+        guard !turning else { return }
         crop = CropMath.withAspect(crop, ratio: ratio, frameWidth: frameSize.width, frameHeight: frameSize.height)
+        changed()
+    }
+
+    /// Turns the photo a quarter clockwise or anticlockwise: the frame swaps sides and the crop turns with the
+    /// picture, as in RawBoy, so a 3:2 crop becomes 2:3 over the same part of the photo.
+    func turn(clockwise: Bool) {
+        frameSize = Size2D(width: frameSize.height, height: frameSize.width)
+        crop = CropMath.rotate(crop, quarterTurns: clockwise ? 1 : -1)
+        turning = true
+        portrait.toggle()
+        turning = false
+        onTurn(clockwise)
         changed()
     }
 
@@ -171,7 +188,7 @@ final class CropOverlayView: NSView {
     }
 }
 
-/// Under the photo while cropping: aspect, orientation, reset, cancel, done.
+/// Under the photo while cropping: aspect, orientation, turning, reset, cancel, done.
 struct CropToolbar: View {
     @Bindable var state: CropToolState
 
@@ -190,6 +207,22 @@ struct CropToolbar: View {
             .buttonStyle(.rawBoy)
             .help(state.portrait ? "Portrait: switch to landscape" : "Landscape: switch to portrait")
             .disabled(state.aspect == .free || state.aspect == .square)
+            Button {
+                state.turn(clockwise: false)
+            } label: {
+                Image(systemName: "rotate.left").frame(width: 22, height: 22)
+            }
+            .buttonStyle(.rawBoy)
+            .help("Rotate left ([)")
+            .accessibilityLabel("Rotate left")
+            Button {
+                state.turn(clockwise: true)
+            } label: {
+                Image(systemName: "rotate.right").frame(width: 22, height: 22)
+            }
+            .buttonStyle(.rawBoy)
+            .help("Rotate right (])")
+            .accessibilityLabel("Rotate right")
             Button("Reset") { state.reset() }.buttonStyle(.rawBoy)
             Button("Cancel") { state.onCancel() }.buttonStyle(.rawBoy)
             Button("Save copy") { state.onSaveCopy(state.crop) }.buttonStyle(.rawBoy)

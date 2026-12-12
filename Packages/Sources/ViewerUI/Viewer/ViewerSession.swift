@@ -23,6 +23,9 @@ final class ViewerSession {
     /// Bumped on every navigation: loads that finish for an older photo are dropped.
     private var generation = 0
     private var shownURL: URL?
+    /// While the crop tool has turned the photo: its orientation with those turns (EXIF 1-8). Done writes it, Cancel
+    /// drops it; meanwhile the photo is shown turned.
+    private var cropOrientation: (id: String, exif: Int)?
     /// The picture on screen (preview or full resolution), for the histogram and the clipping overlay.
     private var shownImage: LoadedImage?
     private var loadingFull = false
@@ -197,7 +200,7 @@ final class ViewerSession {
             }
             handle(.crop)
             try? await Task.sleep(for: .milliseconds(500))
-            guard let state = controller.debugCropState else {
+            guard let state = controller.cropState else {
                 Trace.log("crop: the tool didn't open")
                 return
             }
@@ -458,6 +461,11 @@ final class ViewerSession {
                 controller?.canvas.flash("Nothing after this photo to compare")
             }
         case .rotate(let clockwise):
+            // In the crop tool the turn is the tool's, kept with the crop on Done.
+            if let state = controller?.cropState {
+                state.turn(clockwise: clockwise)
+                return
+            }
             guard let id = model.current?.main else { return }
             culling.rotate([id], clockwise: clockwise)
         case .undo:
@@ -495,12 +503,23 @@ final class ViewerSession {
             return
         }
         stopSlideshow()
+        cropOrientation = nil
         let state = CropToolState(crop: culling.crop(id) ?? .full, frameSize: image.fullSize)
+        // Rotate left / right in the tool: the photo is shown turned; nothing is written until Done.
+        state.onTurn = { [weak self] clockwise in
+            guard let self else { return }
+            let now = cropOrientation?.exif ?? culling.effectiveOrientation(id)
+            cropOrientation = (id, Orientation(exif: now).then(clockwise ? .clockwise : .anticlockwise).exif)
+            shownURL = nil
+            showCurrent()
+        }
         state.onDone = { [weak self] crop in
             guard let self else { return }
             controller.endCrop()
             controller.canvas.navigationEnabled = true
-            culling.setCrop(id, crop)
+            let turned = cropOrientation?.exif
+            cropOrientation = nil
+            culling.setCrop(id, crop, orientation: turned)
             controller.canvas.crop = culling.crop(id)
             controller.canvas.flash(crop.isFull ? "Not cropped" : "Cropped (RawBoy reads it too)")
         }
@@ -509,7 +528,9 @@ final class ViewerSession {
             guard let folder = model.folder else { return }
             controller.endCrop()
             controller.canvas.navigationEnabled = true
-            culling.setCrop(id, crop)
+            let turned = cropOrientation?.exif
+            cropOrientation = nil
+            culling.setCrop(id, crop, orientation: turned)
             controller.canvas.crop = culling.crop(id)
             let source = folder.appendingPathComponent(id)
             let orientation = culling.orientation(id)
@@ -559,6 +580,12 @@ final class ViewerSession {
             controller.endCrop()
             controller.canvas.navigationEnabled = true
             controller.canvas.crop = culling.crop(id)
+            // Turns made in the tool are dropped: the photo is shown as it was.
+            if cropOrientation != nil {
+                cropOrientation = nil
+                shownURL = nil
+                showCurrent()
+            }
         }
         controller.canvas.navigationEnabled = false
         controller.canvas.crop = nil
@@ -755,6 +782,12 @@ final class ViewerSession {
         return developed ? (full ? .developedFull : .developed) : (full ? .full : .preview)
     }
 
+    /// [name]'s orientation as shown: the crop tool's turns while it has any, else the sidecar's (nil: the file's).
+    private func orientationShown(_ name: String) -> Int? {
+        if let turned = cropOrientation, turned.id == name { return turned.exif }
+        return culling.orientation(name)
+    }
+
     private func showCurrent() {
         guard photos.indices.contains(index), let controller else { return }
         let url = photos[index]
@@ -778,7 +811,7 @@ final class ViewerSession {
         }
 
         let previewPixelSize = previewPixelSize
-        let orientation = culling.orientation(url.lastPathComponent)
+        let orientation = orientationShown(url.lastPathComponent)
         Task {
             let started = Date()
             // In this task, before any load, so a size change can't drop previews prefetched for the new size.
@@ -798,8 +831,10 @@ final class ViewerSession {
             }
             guard generation == self.generation else { return }
             if let image {
-                controller.canvas.crop = culling.crop(url.lastPathComponent)
+                // The crop tool shows the whole photo.
+                controller.canvas.crop = controller.isCropping ? nil : culling.crop(url.lastPathComponent)
                 controller.canvas.show(image, samePhoto: shownURL == url, fade: model.isSlideshow)
+                if controller.isCropping { controller.cropImageChanged() }
                 shownURL = url
                 shown(image, generation)
                 model.fullSize = image.fullSize
@@ -865,7 +900,7 @@ final class ViewerSession {
             let started = Date()
             controller.canvas.setLoading(true)
             let image = await store.image(
-                url, kind(url, full: true), orientation: culling.orientation(url.lastPathComponent))
+                url, kind(url, full: true), orientation: orientationShown(url.lastPathComponent))
             guard generation == self.generation else { return }
             controller.canvas.setLoading(false)
             if let image {

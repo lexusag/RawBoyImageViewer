@@ -235,12 +235,19 @@ final class CullingStore {
     /// [id]'s crop, or nil for none.
     func crop(_ id: String) -> CropRect? { crops[id] }
 
-    /// Crops [id] (nil: no crop), RawBoy's way; undoable.
-    func setCrop(_ id: String, _ crop: CropRect?) {
+    /// [id]'s orientation as shown: the sidecar's, else the file's own.
+    func effectiveOrientation(_ id: String) -> Int { orientations[id] ?? fileOrientation(id) }
+
+    /// Crops [id] (nil: no crop), RawBoy's way, and turns it to [orientation] (EXIF 1-8; nil keeps it) when the crop
+    /// tool turned it; one undo step for both.
+    func setCrop(_ id: String, _ crop: CropRect?, orientation: Int? = nil) {
         let crop = crop.flatMap { $0.isFull ? nil : $0 }
-        guard groups[id] != nil, crops[id] != crop else { return }
+        guard groups[id] != nil else { return }
+        let turns = orientation.map { $0 != effectiveOrientation(id) } ?? false
+        guard crops[id] != crop || turns else { return }
         push(.crop(id: id, crop: crops[id], orientation: orientations[id]))
         crops[id] = crop
+        if turns { orientations[id] = orientation }
         scheduleWrite(id)
         onOrientationsChanged?([id])
     }

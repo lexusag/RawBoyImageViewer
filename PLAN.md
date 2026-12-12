@@ -173,7 +173,8 @@ the next photo takes the other place; ← → step through the challengers. Rati
 
 ### G. Crop tool
 Over the whole photo: corners and edges resize, inside moves; RawBoy's aspect ratios (Free, Original, 1:1, 5:4, 4:3,
-3:2, 16:9) with a portrait switch; thirds; Return applies, Esc cancels. Photos RawBoy straightened are left to RawBoy.
+3:2, 16:9) with a portrait switch; rotate left / right (buttons or [ ]: the crop turns with the photo; Done keeps the
+turn, Cancel drops it); thirds; Return applies, Esc cancels. Photos RawBoy straightened are left to RawBoy.
 
 ### H. Settings, Help, slideshow
 Settings: last folder at launch, the mouse wheel, slideshow speed, real preview, next photo after rating, updates,

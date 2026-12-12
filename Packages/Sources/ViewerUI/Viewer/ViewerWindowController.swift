@@ -202,9 +202,15 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate {
     // MARK: Crop tool
 
     var isCropping: Bool { cropOverlay != nil }
-    #if DEBUG
-        var debugCropState: CropToolState? { cropOverlay?.state }
-    #endif
+    /// The crop tool's state while it is open.
+    var cropState: CropToolState? { cropOverlay?.state }
+
+    /// The photo under the crop tool was shown again (turned): the frame is drawn over its new place.
+    func cropImageChanged() {
+        guard let overlay = cropOverlay else { return }
+        overlay.needsDisplay = true
+        window?.invalidateCursorRects(for: overlay)
+    }
 
     /// Shows the crop tool over the whole photo (the canvas shows it uncropped meanwhile).
     func beginCrop(_ state: CropToolState) {
