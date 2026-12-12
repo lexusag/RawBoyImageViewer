@@ -81,7 +81,8 @@ enum HelpContent {
                 Item(
                     keys: "K",
                     text:
-                        "Crop (kept in the sidecar the way RawBoy keeps it; Return applies, Esc cancels; "
+                        "Crop (kept in the sidecar the way RawBoy keeps it; [ ] or the buttons rotate, the crop "
+                        + "turning with the photo; Return applies, Esc cancels; "
                         + "Save copy writes NAME_crop beside the photo, Save as… lets you choose)"),
                 Item(keys: "R", text: "Raws developed by macOS instead of the camera's JPEG"),
                 Item(keys: "J", text: "Show clipped highlights red, crushed shadows blue"),
