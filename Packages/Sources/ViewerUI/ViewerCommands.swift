@@ -144,7 +144,7 @@ public struct ViewerPhotoCommands: Commands {
                     .keyboardShortcut("[")
                 Button("Rotate Right") { app.rotate(clockwise: true) }
                     .keyboardShortcut("]")
-                Button("Crop… (K, in the viewer)") { app.viewer.handle(.crop) }
+                Button("Crop… (C, in the viewer)") { app.viewer.handle(.crop) }
                     .disabled(!app.viewer.isOpen)
                 Divider()
                 Button("Rename… (F2)") { app.rename() }
@@ -164,7 +164,7 @@ public struct ViewerPhotoCommands: Commands {
                         }
                     }
                 }
-                Button("Compare (C)") { app.openCompare(app.browser.ratingTargets) }
+                Button("Compare") { app.openCompare(app.browser.ratingTargets) }
                 Button("Slideshow (S)") {
                     if let first = app.browser.ratingTargets.first ?? app.browser.visible.first?.id {
                         app.openViewer(at: first)

@@ -72,9 +72,9 @@ public enum ViewerCommand: Equatable, Sendable {
     case toggleRealPreview
     /// S: a slideshow from the photo on screen.
     case toggleSlideshow
-    /// C: compare the photo on screen with the next ones.
+    /// Compare the photo on screen with the next ones (menu and action panel only, no key).
     case compare
-    /// K: draw a crop (kept RawBoy's way, in the sidecar).
+    /// C: draw a crop (kept RawBoy's way, in the sidecar).
     case crop
     /// ⌘Z: the last rating, move to the bin or to the Trash.
     case undo

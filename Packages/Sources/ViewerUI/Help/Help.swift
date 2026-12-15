@@ -30,7 +30,6 @@ enum HelpContent {
                 Item(keys: "⌘F", text: "Search names"),
                 Item(keys: "⌘↑ · ⌫", text: "Up a folder"),
                 Item(keys: "⌘R", text: "Reload the folder"),
-                Item(keys: "C", text: "Compare the selection (2–4; one photo with the next)"),
                 Item(keys: "S", text: "Slideshow from the selection"),
                 Item(keys: "Drag photos", text: "Out to Finder or another app, or onto a folder in the sidebar"),
                 Item(
@@ -79,7 +78,7 @@ enum HelpContent {
                 Item(keys: "Press and hold", text: "1:1 while held; drag to look around"),
                 Item(keys: "Pinch · wheel (zoomed in)", text: "Zoom; drag or scroll to pan"),
                 Item(
-                    keys: "K",
+                    keys: "C",
                     text:
                         "Crop (kept in the sidecar the way RawBoy keeps it; [ ] or the buttons rotate, the crop "
                         + "turning with the photo; Return applies, Esc cancels; "
@@ -87,7 +86,6 @@ enum HelpContent {
                 Item(keys: "R", text: "Raws developed by macOS instead of the camera's JPEG"),
                 Item(keys: "J", text: "Show clipped highlights red, crushed shadows blue"),
                 Item(keys: "S", text: "Slideshow (move the pointer for interval and random order; S or Esc stops)"),
-                Item(keys: "C", text: "Compare with the next photo"),
                 Item(keys: "F", text: "Screen-filling ↔ window"),
                 Item(
                     keys: "⇧⌘A",

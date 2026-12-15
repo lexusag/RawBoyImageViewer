@@ -49,7 +49,7 @@ struct ActionMenu: View {
                     ) {
                         model.send(.toggleSlideshow)
                     }
-                    ActionRow(icon: "rectangle.split.2x1", title: "Compare with the next", key: "C") {
+                    ActionRow(icon: "rectangle.split.2x1", title: "Compare with the next", key: nil) {
                         model.send(.compare)
                     }
                     ActionRow(icon: "eye.slash", title: "Hide panels", key: "Tab") { model.send(.toggleChrome) }
@@ -69,7 +69,7 @@ struct ActionMenu: View {
                     ActionRow(icon: "rotate.right", title: "Rotate right", key: "]") {
                         model.send(.rotate(clockwise: true))
                     }
-                    ActionRow(icon: "crop", title: "Crop…", key: "K") { model.send(.crop) }
+                    ActionRow(icon: "crop", title: "Crop…", key: "C") { model.send(.crop) }
 
                     PanelSection(title: "Output").padding(.horizontal, DesignTokens.Spacing.sm)
                     ActionRow(icon: "square.and.arrow.up.on.square", title: "Export…", key: "⇧⌘E") {

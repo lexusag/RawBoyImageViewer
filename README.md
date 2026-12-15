@@ -44,7 +44,6 @@ RAW + JPEG pair is one photo. Videos (MP4, MOV, M4V, MKV, AVI, WebM, MTS) show i
 | Drag photos or folders onto a folder in the sidebar | Moves the selection there (with JPEGs and sidecars; undoes). Copies instead with Option held, or across drives |
 | Drag photos or folders onto a folder tile or row in the browser (or "Up a folder") | Same as the sidebar: moves the selection into that folder, Option copies. A folder can't go into itself. Files dragged in from Finder are copied in |
 | ⌘↑, ⌫ | Up a folder |
-| C | Compare the selection (2–4 photos; one photo is compared with the next) |
 | S | Slideshow from the selection |
 | Status line (bottom) | How many photos are selected and their total size, plus folders when any are: "3 files, 1 folder selected · 48.2 MB" |
 | Folder button | Show subfolders as tiles in the grid (off at first) |
@@ -102,10 +101,10 @@ photo and the right half to the next (hold to keep going).
 | 1–5, 0, P, X, U | Rate, as in the browser; then on to the next photo (Photo › Go to the Next Photo After Rating) |
 | ⌘Z, ⌘⌫ · ⌦ | Undo, Move to the Trash (asks first) |
 | [ / ] | Rotate left / right |
-| K | Crop: drag corners and edges (RawBoy's aspect ratios), rotate left / right with the buttons or [ / ] (the crop turns with the photo; Done keeps the turn, Cancel drops it), Return applies, Esc cancels, "Save copy" applies and saves the cropped photo next to the original as NAME_crop, "Save as…" lets you choose |
+| C | Crop: drag corners and edges (RawBoy's aspect ratios), rotate left / right with the buttons or [ / ] (the crop turns with the photo; Done keeps the turn, Cancel drops it), Return applies, Esc cancels, "Save copy" applies and saves the cropped photo next to the original as NAME_crop, "Save as…" lets you choose |
 | R | Raws developed by macOS instead of the camera's embedded JPEG ("real preview"; not RawBoy's look) |
 | S | Slideshow from this photo (crossfading; move the pointer for interval and random order; S or Esc stops) |
-| C | Compare this photo with the next |
+| Photo menu › Compare | Compare this photo with the next (no key) |
 | I / M / B | Details / actions / filmstrip panel |
 | J, click the histogram | Show clipped highlights red and crushed shadows blue, as RawBoy does |
 | Tab | Hide every panel, pinned ones too (again: bring the pinned back) |
