@@ -86,7 +86,7 @@ enum HelpContent {
                         + "Save copy writes NAME_crop beside the photo, Save as… lets you choose)"),
                 Item(keys: "R", text: "Raws developed by macOS instead of the camera's JPEG"),
                 Item(keys: "J", text: "Show clipped highlights red, crushed shadows blue"),
-                Item(keys: "S", text: "Slideshow (S or Esc stops)"),
+                Item(keys: "S", text: "Slideshow (move the pointer for interval and random order; S or Esc stops)"),
                 Item(keys: "C", text: "Compare with the next photo"),
                 Item(keys: "F", text: "Screen-filling ↔ window"),
                 Item(

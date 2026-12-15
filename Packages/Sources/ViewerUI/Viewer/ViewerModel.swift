@@ -26,6 +26,30 @@ final class ViewerModel {
     }
     /// A slideshow is running.
     var isSlideshow = false
+    /// Seconds per photo in a slideshow (remembered).
+    var slideshowSeconds: Double = SettingsKeys.slideshow {
+        didSet {
+            let clamped = SlideshowOrder.clampedSeconds(slideshowSeconds)
+            if clamped != slideshowSeconds {
+                slideshowSeconds = clamped
+                return
+            }
+            ViewerSettings.current.set(clamped, forKey: SettingsKeys.slideshowSeconds)
+            if clamped != oldValue { onSlideshowSecondsChanged?() }
+        }
+    }
+    /// Play slideshow in random order (remembered).
+    var slideshowRandom: Bool = SettingsKeys.slideshowIsRandom {
+        didSet {
+            ViewerSettings.current.set(slideshowRandom, forKey: SettingsKeys.slideshowRandom)
+            if slideshowRandom != oldValue { onSlideshowRandomChanged?() }
+        }
+    }
+    /// 1-based position and total count in the current slideshow.
+    var slideshowStep = 0
+    var slideshowTotal = 0
+    @ObservationIgnored var onSlideshowSecondsChanged: (() -> Void)?
+    @ObservationIgnored var onSlideshowRandomChanged: (() -> Void)?
     var modified: Date?
     var pinned: Set<PanelEdge> = []
     var isFit = true

@@ -77,6 +77,12 @@ final class ImageCanvasView: NSView {
     var counterText = "" {
         didSet { counterLabel.stringValue = "  \(counterText)  " }
     }
+    /// Suppresses the bottom-band counter pill while another bottom bar (such as SlideshowBar) is shown.
+    var hideCounter = false {
+        didSet {
+            if hideCounter { counterLabel.alphaValue = 0 }
+        }
+    }
 
     private let imageLayer = CALayer()
     /// RawBoy's clipping warning, over the photo with the same frame.
@@ -476,7 +482,7 @@ final class ImageCanvasView: NSView {
         bandSide = side
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.15
-            counterLabel.animator().alphaValue = side == nil ? 0 : 1
+            counterLabel.animator().alphaValue = (side == nil || hideCounter) ? 0 : 1
         }
     }
 

@@ -79,7 +79,7 @@ show up by themselves (⌘R reloads by hand).
 Opening a photo from Finder goes straight to the viewer, which fills the screen.
 
 **⌘/ or ?** (or the ? button in the browser toolbar) shows every key, with the app's version and build on top (also a disabled line at the top of the Help menu; the standard About panel is in the app menu). **Settings** (⌘,): open the last folder at launch, interface size (85-150%, browser window), what the mouse wheel does, slideshow
-speed, real preview, next photo after rating, the external editor, the export folder, the thumbnail cache (its size limit, 250 MB to 10 GB, 1 GB at first; trimmed at launch and as it grows; Clear).
+interval (1–30 s) and random order, real preview, next photo after rating, the external editor, the export folder, the thumbnail cache (its size limit, 250 MB to 10 GB, 1 GB at first; trimmed at launch and as it grows; Clear).
 
 Move the pointer to an edge and rest it there for a moment: the **left** edge shows actions, the **right** edge the
 photo's details (its histogram, exposure, camera and lens, file, colour profile, location, credits), the **top** edge the folder's filmstrip (the mouse wheel scrolls it sideways). A panel goes away when the pointer leaves it; its pin keeps
@@ -104,7 +104,7 @@ photo and the right half to the next (hold to keep going).
 | [ / ] | Rotate left / right |
 | K | Crop: drag corners and edges (RawBoy's aspect ratios), rotate left / right with the buttons or [ / ] (the crop turns with the photo; Done keeps the turn, Cancel drops it), Return applies, Esc cancels, "Save copy" applies and saves the cropped photo next to the original as NAME_crop, "Save as…" lets you choose |
 | R | Raws developed by macOS instead of the camera's embedded JPEG ("real preview"; not RawBoy's look) |
-| S | Slideshow from this photo (4 s each, crossfading; S or Esc stops) |
+| S | Slideshow from this photo (crossfading; move the pointer for interval and random order; S or Esc stops) |
 | C | Compare this photo with the next |
 | I / M / B | Details / actions / filmstrip panel |
 | J, click the histogram | Show clipped highlights red and crushed shadows blue, as RawBoy does |
