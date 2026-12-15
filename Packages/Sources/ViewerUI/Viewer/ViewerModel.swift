@@ -35,9 +35,15 @@ final class ViewerModel {
                 return
             }
             ViewerSettings.current.set(clamped, forKey: SettingsKeys.slideshowSeconds)
-            if clamped != oldValue { onSlideshowSecondsChanged?() }
+            // Compared with the last applied value, not [oldValue]: a clamped write re-enters this observer, whose
+            // [oldValue] is the out-of-range number, and would restart the slide timer for nothing.
+            if clamped != appliedSlideshowSeconds {
+                appliedSlideshowSeconds = clamped
+                onSlideshowSecondsChanged?()
+            }
         }
     }
+    @ObservationIgnored private var appliedSlideshowSeconds: Double = SettingsKeys.slideshow
     /// Play slideshow in random order (remembered).
     var slideshowRandom: Bool = SettingsKeys.slideshowIsRandom {
         didSet {
