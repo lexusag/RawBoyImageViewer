@@ -30,6 +30,9 @@ final class ViewerSession {
     private var shownImage: LoadedImage?
     private var loadingFull = false
     private var slideshow: Task<Void, Never>?
+    /// Slide order for the running slideshow (indices into [photos]), and the current position in it.
+    private var slideshowOrder: [Int] = []
+    private var slideshowPosition = 0
     /// Seconds per photo in a slideshow (Settings).
     static var slideshowSeconds: Double { SettingsKeys.slideshow }
     /// Compare [ids] (2–4), in the browser's order: the app opens the compare view.
@@ -67,6 +70,16 @@ final class ViewerSession {
             self?.controller?.focusCanvas()
         }
         model.openFolder = { [weak self] url in self?.onBrowse?(url) }
+        model.onSlideshowSecondsChanged = { [weak self] in
+            guard let self, model.isSlideshow else { return }
+            scheduleSlide()
+        }
+        model.onSlideshowRandomChanged = { [weak self] in
+            guard let self, model.isSlideshow else { return }
+            rebuildSlideshowOrder()
+            scheduleSlide()
+            prefetchNextSlide()
+        }
     }
 
     /// Shows [groups] of [folder] (the browser's order) at [index].
@@ -419,8 +432,18 @@ final class ViewerSession {
 
     func handle(_ command: ViewerCommand) {
         switch command {
-        case .next: go(to: index + 1)
-        case .previous: go(to: index - 1)
+        case .next:
+            if model.isSlideshow && model.slideshowRandom {
+                stepSlideshow(by: 1)
+            } else {
+                go(to: index + 1)
+            }
+        case .previous:
+            if model.isSlideshow && model.slideshowRandom {
+                stepSlideshow(by: -1)
+            } else {
+                go(to: index - 1)
+            }
         case .first: go(to: 0)
         case .last: go(to: photos.count - 1)
         case .go(let target): go(to: target)
@@ -594,36 +617,93 @@ final class ViewerSession {
 
     // MARK: Slideshow
 
-    /// From the photo on screen, one every [slideshowSeconds], crossfading, panels hidden; stops at the end, on S or
-    /// Esc. Moving by hand starts the wait again.
+    /// From the photo on screen, one every [model.slideshowSeconds] (in order or random), crossfading, panels hidden;
+    /// stops at the end, on S or Esc. Moving by hand starts the wait again.
     func startSlideshow() {
         guard controller != nil, photos.count > 1 else { return }
+        model.slideshowSeconds = SettingsKeys.slideshow
+        model.slideshowRandom = SettingsKeys.slideshowIsRandom
+        rebuildSlideshowOrder()
         model.isSlideshow = true
         _ = controller?.closePanels()
+        controller?.beginSlideshow(
+            onChangeSeconds: { [weak self] seconds in self?.model.slideshowSeconds = seconds },
+            onToggleRandom: { [weak self] in self?.model.slideshowRandom.toggle() },
+            onStop: { [weak self] in self?.stopSlideshow() }
+        )
         controller?.canvas.flash("Slideshow · S or Esc to stop")
         scheduleSlide()
+        prefetchNextSlide()
     }
 
     func stopSlideshow() {
         slideshow?.cancel()
         slideshow = nil
+        slideshowOrder = []
+        slideshowPosition = 0
+        model.slideshowStep = 0
+        model.slideshowTotal = 0
+        controller?.endSlideshow()
         guard model.isSlideshow else { return }
         model.isSlideshow = false
         controller?.canvas.flash("Slideshow stopped")
     }
 
+    private var nextSlideIndex: Int? {
+        let next = slideshowPosition + 1
+        return slideshowOrder.indices.contains(next) ? slideshowOrder[next] : nil
+    }
+
+    private func rebuildSlideshowOrder() {
+        slideshowOrder = SlideshowOrder.sequence(count: photos.count, start: index, random: model.slideshowRandom)
+        slideshowPosition = 0
+        model.slideshowStep = slideshowOrder.isEmpty ? 0 : 1
+        model.slideshowTotal = slideshowOrder.count
+    }
+
+    private func stepSlideshow(by delta: Int) {
+        let target = slideshowPosition + delta
+        guard slideshowOrder.indices.contains(target) else { return }
+        slideshowPosition = target
+        model.slideshowStep = target + 1
+        goToSlide(slideshowOrder[target])
+    }
+
+    private func goToSlide(_ newIndex: Int) {
+        guard photos.indices.contains(newIndex) else { return }
+        guard newIndex != index else {
+            if model.isSlideshow { scheduleSlide() }
+            return
+        }
+        forward = newIndex > index
+        index = newIndex
+        showCurrent()
+        if model.isSlideshow { scheduleSlide() }
+    }
+
     private func scheduleSlide() {
         slideshow?.cancel()
+        let seconds = model.slideshowSeconds
         slideshow = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(Self.slideshowSeconds))
+            try? await Task.sleep(for: .seconds(seconds))
             guard let self, !Task.isCancelled, model.isSlideshow else { return }
-            if index < photos.count - 1 {
-                go(to: index + 1)
+            if slideshowPosition + 1 < slideshowOrder.count {
+                slideshowPosition += 1
+                model.slideshowStep = slideshowPosition + 1
+                goToSlide(slideshowOrder[slideshowPosition])
             } else {
                 stopSlideshow()
                 controller?.canvas.flash("End of the slideshow")
             }
         }
+    }
+
+    private func prefetchNextSlide() {
+        guard let next = nextSlideIndex, photos.indices.contains(next) else { return }
+        let url = photos[next]
+        let kind = kind(url, full: false)
+        let orientation = culling.orientation(url.lastPathComponent)
+        Task { await store.prefetch([(url, orientation)], kind: kind) }
     }
 
     /// Rates the photo on screen, says so, and goes on to the next one when auto-advance is on (RawBoy Browser does).
@@ -701,6 +781,13 @@ final class ViewerSession {
         model.groups = groups
         photos = groups.map { folder.appendingPathComponent($0.main) }
         index = target.flatMap { id in groups.firstIndex { $0.main == id } } ?? min(index, groups.count - 1)
+        if model.isSlideshow {
+            if photos.count <= 1 {
+                stopSlideshow()
+            } else {
+                rebuildSlideshowOrder()
+            }
+        }
         shownURL = nil
         showCurrent()
     }
@@ -772,6 +859,14 @@ final class ViewerSession {
         guard clamped != index else { return }
         forward = clamped > index
         index = clamped
+        if model.isSlideshow {
+            if let pos = slideshowOrder.firstIndex(of: clamped) {
+                slideshowPosition = pos
+                model.slideshowStep = pos + 1
+            } else {
+                rebuildSlideshowOrder()
+            }
+        }
         showCurrent()
         if model.isSlideshow { scheduleSlide() }
     }
@@ -849,8 +944,11 @@ final class ViewerSession {
             // Neighbours further than the next one are only loaded when they are on this Mac: prefetching must not
             // download a cloud folder.
             let index = index
-            let order = PrefetchPlan.order(current: index, count: photos.count, forward: forward).filter {
+            var order = PrefetchPlan.order(current: index, count: photos.count, forward: forward).filter {
                 abs($0 - index) == 1 || !CloudStatus.isOnlineOnly(photos[$0])
+            }
+            if model.isSlideshow, let next = nextSlideIndex, !order.contains(next) {
+                order.insert(next, at: 0)
             }
             await store.prefetch(
                 order.map { (photos[$0], culling.orientation(photos[$0].lastPathComponent)) }, kind: kind)

@@ -31,6 +31,8 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate {
     private var moveMonitor: Any?
     private var cropOverlay: CropOverlayView?
     private var cropToolbar: NSView?
+    private var slideshowBar: NSView?
+    private var slideshowBarHide: DispatchWorkItem?
     private var wheelMonitor: Any?
 
     private static let pinnedKey = "viewer.pinnedEdges"
@@ -147,6 +149,7 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate {
         guard cropOverlay == nil else { return }
         pointer = p
         updateZones()
+        updateSlideshowBar(pointer: p)
     }
 
     private func updateZones() {
@@ -244,6 +247,95 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate {
         focusCanvas()
     }
 
+    // MARK: Slideshow
+
+    /// Floating controls at the bottom while a slideshow is running; fades out once the pointer rests away from it.
+    func beginSlideshow(
+        onChangeSeconds: @escaping (Double) -> Void,
+        onToggleRandom: @escaping () -> Void,
+        onStop: @escaping () -> Void
+    ) {
+        endSlideshow()
+        canvas.hideCounter = true
+        let bar = NSHostingView(
+            rootView: SlideshowBar(
+                model: model,
+                onChangeSeconds: { [weak self] seconds in
+                    onChangeSeconds(seconds)
+                    self?.focusCanvas()
+                },
+                onToggleRandom: { [weak self] in
+                    onToggleRandom()
+                    self?.focusCanvas()
+                },
+                onStop: onStop
+            ).preferredColorScheme(.dark))
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        bar.alphaValue = 0
+        root.addSubview(bar)
+        NSLayoutConstraint.activate([
+            bar.centerXAnchor.constraint(equalTo: root.centerXAnchor),
+            bar.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -DesignTokens.Spacing.lg),
+        ])
+        slideshowBar = bar
+        showSlideshowBar(autoHideAfter: 3.0)
+    }
+
+    func endSlideshow() {
+        slideshowBarHide?.cancel()
+        slideshowBarHide = nil
+        slideshowBar?.removeFromSuperview()
+        slideshowBar = nil
+        canvas.hideCounter = false
+    }
+
+    private func updateSlideshowBar(pointer: Point2D?) {
+        guard let bar = slideshowBar else { return }
+        if let pointer, bar.frame.contains(CGPoint(x: pointer.x, y: pointer.y)) {
+            showSlideshowBar(autoHideAfter: nil)
+        } else if pointer != nil {
+            showSlideshowBar(autoHideAfter: 2.5)
+        } else {
+            scheduleSlideshowBarHide(after: 1.0)
+        }
+    }
+
+    private func showSlideshowBar(autoHideAfter delay: Double?) {
+        slideshowBarHide?.cancel()
+        slideshowBarHide = nil
+        guard let bar = slideshowBar else { return }
+        bar.isHidden = false
+        if bar.alphaValue < 1 {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.15
+                bar.animator().alphaValue = 1
+            }
+        }
+        if let delay { scheduleSlideshowBarHide(after: delay) }
+    }
+
+    private func scheduleSlideshowBarHide(after delay: Double) {
+        slideshowBarHide?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.hideSlideshowBar() }
+        slideshowBarHide = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    private func hideSlideshowBar() {
+        guard let bar = slideshowBar else { return }
+        if let pointer, bar.frame.contains(CGPoint(x: pointer.x, y: pointer.y)) { return }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.25
+            bar.animator().alphaValue = 0
+        } completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                if let bar = self?.slideshowBar, bar.alphaValue == 0 {
+                    bar.isHidden = true
+                }
+            }
+        }
+    }
+
     // MARK: Window
 
     /// Screen-filling ↔ an ordinary titled window.
@@ -306,6 +398,8 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         deadline?.cancel()
+        slideshowBarHide?.cancel()
+        slideshowBarHide = nil
         if let moveMonitor { NSEvent.removeMonitor(moveMonitor) }
         if let wheelMonitor { NSEvent.removeMonitor(wheelMonitor) }
         moveMonitor = nil

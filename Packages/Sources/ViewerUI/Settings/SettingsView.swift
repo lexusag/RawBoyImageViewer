@@ -9,6 +9,7 @@ enum SettingsKeys {
     static let folderContents = "browser.folderContents"
     static let wheel = "viewer.wheel"
     static let slideshowSeconds = "viewer.slideshowSeconds"
+    static let slideshowRandom = "viewer.slideshowRandom"
     static let editorPath = "files.editorPath"
     static let uiScale = "app.uiScale"
     static let uiScales: [Double] = [0.85, 1, 1.15, 1.3, 1.5]
@@ -39,9 +40,10 @@ enum SettingsKeys {
     /// The mouse wheel zooms instead of changing photos.
     static var wheelZooms: Bool { ViewerSettings.current.string(forKey: wheel) == "zoom" }
     static var slideshow: Double {
-        let s = ViewerSettings.current.double(forKey: slideshowSeconds)
-        return s >= 1 ? s : 4
+        SlideshowOrder.clampedSeconds(ViewerSettings.current.double(forKey: slideshowSeconds))
     }
+    /// Play slideshow in random order.
+    static var slideshowIsRandom: Bool { ViewerSettings.current.bool(forKey: slideshowRandom) }
 }
 
 struct SettingsView: View {
@@ -49,7 +51,6 @@ struct SettingsView: View {
     @ViewerSetting(SettingsKeys.openLastFolder) private var openLastFolder = true
     @ViewerSetting(SettingsKeys.folderContents) private var folderContents = false
     @ViewerSetting(SettingsKeys.wheel) private var wheel = "navigate"
-    @ViewerSetting(SettingsKeys.slideshowSeconds) private var slideshowSeconds = 4.0
     @ViewerSetting(SettingsKeys.uiScale) private var uiScale = 1.0
     @ViewerSetting(SettingsKeys.editorPath) private var editorPath = ""
     @ViewerSetting(CullingStore.Keys.trashNotice) private var trashNoticeShown = false
@@ -95,8 +96,11 @@ struct SettingsView: View {
                 }
                 LabeledContent("Slideshow") {
                     Stepper(
-                        "\(Int(slideshowSeconds)) s per photo", value: $slideshowSeconds, in: 2...15, step: 1)
+                        "\(Int(app.viewer.model.slideshowSeconds)) s per photo",
+                        value: Bindable(app.viewer.model).slideshowSeconds,
+                        in: SlideshowOrder.minSeconds...SlideshowOrder.maxSeconds, step: 1)
                 }
+                Toggle("Random slideshow order", isOn: Bindable(app.viewer.model).slideshowRandom)
                 Toggle("Develop raws (real preview, R)", isOn: Bindable(app.viewer.model).realPreview)
                 Toggle("Go to the next photo after rating", isOn: Bindable(app.culling).autoAdvance)
             }

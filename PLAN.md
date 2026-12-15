@@ -179,7 +179,7 @@ turn, Cancel drops it); thirds; Return applies, Esc cancels. Photos RawBoy strai
 ### H. Settings, Help, slideshow
 Settings: last folder at launch, the mouse wheel, slideshow speed, real preview, next photo after rating, updates,
 external editor, the synced-folder Trash question, export folder, thumbnail cache. Help lists every key. Slideshow: 4 s
-by default, crossfading (none with Reduce Motion).
+by default (1–30 s in Settings or on the bar that shows while it runs, in order or random), crossfading (none with Reduce Motion).
 
 ---
 
