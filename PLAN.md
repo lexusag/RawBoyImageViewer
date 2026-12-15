@@ -102,8 +102,9 @@ Help (`⌘/` or `?`).
 | `R` | Real RAW preview instead of the camera's embedded preview | RawBoy Browser |
 | `E` | The external editor (darktable when installed; Settings can choose another) | RawBoy Browser |
 | `J` | Clipping warning (or click the histogram) | new |
-| `K` | Crop | new |
-| `S` / `C` | Slideshow / Compare | new |
+| `C` | Crop | new |
+| `S` | Slideshow | new |
+| (menu only) | Compare | new |
 | `[` `]` | Rotate left / right | new |
 | `I` / `M` / `B` / `Tab` | Details / actions / filmstrip / hide every panel | new |
 | `⌘⌫` · `⇧⌘E` · `⌥⌘C` | Move to Trash · Export · Copy the photo | new |
