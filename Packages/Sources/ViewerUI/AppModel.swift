@@ -12,6 +12,8 @@ public final class AppModel {
     var drag: DragSet?
     /// The export running now, or the last one until it is dismissed.
     var exportJob: ExportJob?
+    /// Export… is looking for the photos in the chosen folders (off the main thread) before its sheet opens.
+    @ObservationIgnored var exportScanRunning = false
 
     let culling = CullingStore()
     let browser: BrowserModel
