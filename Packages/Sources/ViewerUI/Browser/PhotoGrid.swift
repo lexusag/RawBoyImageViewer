@@ -381,6 +381,14 @@ struct FolderMenu: View {
         Button("New Folder…") { app.newFolder(in: url) }
         Button("Rename…") { app.renameFolder(url) }
         SendToMenu(app: app, folder: url)
+        // In the grid, the selected folders (and photos) go together; in the sidebar, just this folder.
+        Button("Export…") {
+            if trash != nil, browser.selectedFolders.contains(url) {
+                app.perform(.export)
+            } else {
+                app.exportFolders([url])
+            }
+        }
         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         // In the sidebar: folders made outside the app are found by rereading the tree.
         if trash == nil { Button("Refresh Places") { browser.refreshTree() } }

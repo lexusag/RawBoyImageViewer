@@ -91,6 +91,12 @@ extension AppModel {
         set { ViewerSettings.current.set(try? JSONEncoder().encode(newValue), forKey: FileKeys.exportPresets) }
     }
 
+    /// Export… for whole folders (right-click in the sidebar), with the photos in them and their subfolders.
+    func exportFolders(_ folders: [URL]) {
+        guard let folder = browser.folder ?? folders.first else { return }
+        showExportSheet([], folder, folders: folders)
+    }
+
     private func showExportSheet(_ ids: [String], _ folder: URL, folders: [URL]) {
         guard let parent = NSApp.keyWindow ?? NSApp.mainWindow else { return }
         var items = ids.map {
@@ -160,7 +166,8 @@ extension AppModel {
         let places = Set(items.map(\.destination))
         let first = items.first?.destination ?? current
         let job = ExportJob(
-            total: items.count, destination: first, label: places.count > 1 ? "\(places.count) folders" : nil)
+            total: items.count, destination: first, all: places.sorted { $0.path < $1.path },
+            label: places.count > 1 ? "\(places.count) folders" : nil)
         job.onChange = { [weak self, weak job] in
             // The bar shows the result; over the viewer, which has no bar, say it on the photo.
             if let job, let self, self.viewer.isOpen, viewerIsKey { self.viewer.flash(job.summary) }
