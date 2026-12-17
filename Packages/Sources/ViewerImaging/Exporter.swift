@@ -53,11 +53,14 @@ public struct ExportOptions: Codable, Equatable, Sendable {
     /// Text added to each exported file's name ("_web" makes IMG_1.jpg into IMG_1_web.jpg), so a batch resized into
     /// the photos' own folder is told from the originals. Used by the batch export, not the crop copies.
     public var nameSuffix: String
+    /// In the photo's own folder too, replace a same-named file (a JPEG source is overwritten by its resized
+    /// version; the old file goes to the Trash). A RAW is never replaced, only a JPEG or HEIC of the same name.
+    public var replaceOriginals: Bool
 
     public init(
         longEdge: Int? = 3000, shortEdge: Int? = nil, crop: Crop? = nil, convertToSRGB: Bool = false,
         format: Format = .jpeg, quality: Double = 0.9, removeLocation: Bool = false, replaceExisting: Bool = false,
-        nameSuffix: String = ""
+        nameSuffix: String = "", replaceOriginals: Bool = false
     ) {
         self.longEdge = longEdge
         self.shortEdge = shortEdge
@@ -68,6 +71,7 @@ public struct ExportOptions: Codable, Equatable, Sendable {
         self.removeLocation = removeLocation
         self.replaceExisting = replaceExisting
         self.nameSuffix = nameSuffix
+        self.replaceOriginals = replaceOriginals
     }
 
     // Saved options and presets from before `replaceExisting` or `crop` have no such keys.
@@ -82,6 +86,7 @@ public struct ExportOptions: Codable, Equatable, Sendable {
         removeLocation = try c.decode(Bool.self, forKey: .removeLocation)
         replaceExisting = try c.decodeIfPresent(Bool.self, forKey: .replaceExisting) ?? false
         nameSuffix = try c.decodeIfPresent(String.self, forKey: .nameSuffix) ?? ""
+        replaceOriginals = try c.decodeIfPresent(Bool.self, forKey: .replaceOriginals) ?? false
     }
 
     /// [text] made safe for a file name: no slashes or colons, no line breaks.
@@ -217,11 +222,11 @@ public enum Exporter {
 
         let fullStem = (stem ?? PhotoGroups.stem(of: name)) + suffix
         let ext = options.format.fileExtension
-        // Replacing is for other folders only: the photo's own folder holds the originals (and a RAW's JPEG).
-        let replacing =
-            options.replaceExisting
-            && folder.standardizedFileURL.resolvingSymlinksInPath()
-                != url.deletingLastPathComponent().standardizedFileURL.resolvingSymlinksInPath()
+        // Replacing in the photo's own folder needs `replaceOriginals`; a RAW is safe as its output is a JPEG or HEIC.
+        let sameFolder =
+            folder.standardizedFileURL.resolvingSymlinksInPath()
+            == url.deletingLastPathComponent().standardizedFileURL.resolvingSymlinksInPath()
+        let replacing = sameFolder ? options.replaceOriginals : options.replaceExisting
         let out =
             replacing
             ? folder.appendingPathComponent("\(fullStem).\(ext)") : freeURL(in: folder, stem: fullStem, extension: ext)

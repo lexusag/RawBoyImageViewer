@@ -101,6 +101,7 @@ extension AppModel {
                 // The crop is chosen per export (or by a preset), never carried into the next one.
                 var remembered = options
                 remembered.crop = nil
+                remembered.replaceOriginals = false  // destructive: asked for each time
                 Self.exportOptions = remembered
                 Self.exportDestination = destination
                 self?.export(ids, from: folder, to: destination.url(in: folder), options: options)
@@ -714,6 +715,11 @@ struct ExportSheet: View {
                     .toggleStyle(.checkbox)
                     .font(Theme.body)
             }
+            row("Originals") {
+                Toggle("Replace same-named files in the photos' folder (old ones to the Trash)", isOn: $options.replaceOriginals)
+                    .toggleStyle(.checkbox)
+                    .font(Theme.body)
+            }
             row("Name") {
                 HStack {
                     Text("Add to name")
@@ -767,7 +773,19 @@ struct ExportSheet: View {
                 Button("Cancel", action: onCancel)
                     .buttonStyle(.rawBoy)
                     .keyboardShortcut(.cancelAction)
-                Button("Export") { if let chosen { onExport(options, chosen) } }
+                Button("Export") {
+                    guard let chosen else { return }
+                    if options.replaceOriginals, chosen == .same, options.nameSuffix.isEmpty {
+                        let alert = NSAlert()
+                        alert.messageText = "Replace the original files?"
+                        alert.informativeText = "JPEG and HEIC files with the same name are replaced by the exported "
+                            + "version. The old files go to the Trash."
+                        alert.addButton(withTitle: "Replace")
+                        alert.addButton(withTitle: "Cancel")
+                        guard alert.runModal() == .alertFirstButtonReturn else { return }
+                    }
+                    onExport(options, chosen)
+                }
                     .buttonStyle(.rawBoyPrimary)
                     .disabled(chosen == nil || customLongEdgeInvalid)
                     .keyboardShortcut(.defaultAction)
