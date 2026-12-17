@@ -23,16 +23,19 @@ final class ExportJob {
     let destination: URL
     /// What the summary names: the destination folder, or \"each folder\" for a batch over several.
     let label: String
+    /// Every folder written to.
+    let places: [URL]
     private(set) var done = 0
     private(set) var failed: [String] = []
     private(set) var state = State.running
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored var onChange: (() -> Void)?
 
-    init(total: Int, destination: URL, label: String? = nil) {
+    init(total: Int, destination: URL, all: [URL] = [], label: String? = nil) {
         self.total = total
         self.destination = destination
         self.label = label ?? destination.lastPathComponent
+        self.places = all.isEmpty ? [destination] : all
     }
 
     var processed: Int { done + failed.count }
@@ -85,7 +88,13 @@ final class ExportJob {
         onChange?()
     }
 
-    func reveal() { NSWorkspace.shared.open(destination) }
+    func reveal() {
+        if places.count > 1 {
+            NSWorkspace.shared.activateFileViewerSelecting(places)
+        } else {
+            NSWorkspace.shared.open(destination)
+        }
+    }
 }
 
 /// The browser bar's export progress: a thin bar with the count and Stop while it runs, then the result with
