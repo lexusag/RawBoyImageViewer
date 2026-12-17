@@ -24,10 +24,13 @@ extension AppModel {
         var ids = ids ?? actionTargets
         // A collage wants several photos: from the viewer, which acts on one, take the browser's selection.
         if action == .collage, ids.count < 2, browser.ratingTargets.count > 1 { ids = browser.ratingTargets }
-        guard !ids.isEmpty, let folder = browser.folder else { return }
+        guard let folder = browser.folder else { return }
+        // Export also takes whole folders: the selected subfolders, with the photos in them.
+        let folders = action == .export ? browser.selectedFolders : []
+        guard !ids.isEmpty || !folders.isEmpty else { return }
         switch action {
         case .collage: showCollage(ids, folder)
-        case .export: showExportSheet(ids, folder)
+        case .export: showExportSheet(ids, folder, folders: folders)
         case .copyTo: copyOrMove(ids, folder, move: false, to: nil)
         case .moveTo: copyOrMove(ids, folder, move: true, to: nil)
         case .clipboard: copyToClipboard(ids, folder)
@@ -87,13 +90,29 @@ extension AppModel {
         set { ViewerSettings.current.set(try? JSONEncoder().encode(newValue), forKey: FileKeys.exportPresets) }
     }
 
-    private func showExportSheet(_ ids: [String], _ folder: URL) {
+    private func showExportSheet(_ ids: [String], _ folder: URL, folders: [URL]) {
         guard let parent = NSApp.keyWindow ?? NSApp.mainWindow else { return }
+        var items = ids.map {
+            ExportItem(
+                url: folder.appendingPathComponent($0), orientation: culling.orientation($0), crop: culling.crop($0),
+                destination: folder)
+        }
+        // Photos in the chosen folders (and their subfolders) are exported where they are, or to one chosen folder.
+        // Their own crops and turns are not applied: those are kept per open folder.
+        var homes: [URL: [URL]] = [:]
+        for source in folders { Self.photos(inTree: source, depth: 0, into: &homes) }
+        for (home, urls) in homes.sorted(by: { $0.key.path < $1.key.path }) {
+            items += urls.map { ExportItem(url: $0, orientation: nil, crop: nil, destination: home) }
+        }
+        guard !items.isEmpty else {
+            say("No photos to export")
+            return
+        }
         let sheet = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 440, height: 430), styleMask: [.titled],
             backing: .buffered, defer: false)
         let view = ExportSheet(
-            count: ids.count, options: Self.exportOptions, current: folder,
+            count: items.count, options: Self.exportOptions, current: folder,
             subfolders: FolderScanner.subfolders(of: folder), destination: Self.exportDestination,
             onCancel: { parent.endSheet(sheet) },
             onExport: { [weak self] options, destination in
@@ -104,19 +123,43 @@ extension AppModel {
                 remembered.replaceOriginals = false  // destructive: asked for each time
                 Self.exportOptions = remembered
                 Self.exportDestination = destination
-                self?.export(ids, from: folder, to: destination.url(in: folder), options: options)
+                self?.export(items, destination: destination, current: folder, options: options)
             })
         sheet.contentViewController = NSHostingController(rootView: view.preferredColorScheme(.dark))
         parent.beginSheet(sheet)
     }
 
-    private func export(_ ids: [String], from folder: URL, to destination: URL, options: ExportOptions) {
+    /// The main photo of each group in [folder] and its subfolders (a RAW's JPEG goes with it), by their folder.
+    private static func photos(inTree folder: URL, depth: Int, into homes: inout [URL: [URL]]) {
+        if let files = try? FolderScanner.photos(in: folder) {
+            let byName = Dictionary(files.map { ($0.url.lastPathComponent, $0.url) }, uniquingKeysWith: { a, _ in a })
+            let mains = PhotoGroups.group(files.map { $0.url.lastPathComponent }).compactMap { byName[$0.main] }
+            if !mains.isEmpty { homes[folder, default: []] += mains }
+        }
+        guard depth < 8 else { return }
+        for sub in FolderScanner.subfolders(of: folder) { photos(inTree: sub, depth: depth + 1, into: &homes) }
+    }
+
+    private func export(_ items: [ExportItem], destination: ExportDestination, current: URL, options: ExportOptions) {
         guard exportJob?.isRunning != true else {
             say("An export is still running")
             return
         }
-        let items = ids.map { (folder.appendingPathComponent($0), culling.orientation($0), culling.crop($0)) }
-        let job = ExportJob(total: items.count, destination: destination)
+        // A chosen folder takes everything; Same folder or a subfolder is each photo's own.
+        var items = items
+        if case .path(let url) = destination {
+            items = items.map { ExportItem(url: $0.url, orientation: $0.orientation, crop: $0.crop, destination: url) }
+        } else {
+            items = items.map {
+                ExportItem(
+                    url: $0.url, orientation: $0.orientation, crop: $0.crop,
+                    destination: destination.url(in: $0.destination))
+            }
+        }
+        let places = Set(items.map(\.destination))
+        let first = items.first?.destination ?? current
+        let job = ExportJob(
+            total: items.count, destination: first, label: places.count > 1 ? "\(places.count) folders" : nil)
         job.onChange = { [weak self, weak job] in
             // The bar shows the result; over the viewer, which has no bar, say it on the photo.
             if let job, let self, self.viewer.isOpen, viewerIsKey { self.viewer.flash(job.summary) }

@@ -4,6 +4,14 @@ import RawBoyBrowseKit
 import SwiftUI
 import ViewerImaging
 
+/// One photo to export and the folder its export goes to.
+struct ExportItem: Sendable {
+    let url: URL
+    let orientation: Int?
+    let crop: CropRect?
+    let destination: URL
+}
+
 /// One export running in the background: the browser's bar shows how far it has got, and the user can keep working.
 @MainActor
 @Observable
@@ -11,16 +19,20 @@ final class ExportJob {
     enum State: Equatable { case running, finished, cancelled }
 
     let total: Int
+    /// What Show in Finder opens (the first folder written to).
     let destination: URL
+    /// What the summary names: the destination folder, or \"each folder\" for a batch over several.
+    let label: String
     private(set) var done = 0
     private(set) var failed: [String] = []
     private(set) var state = State.running
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored var onChange: (() -> Void)?
 
-    init(total: Int, destination: URL) {
+    init(total: Int, destination: URL, label: String? = nil) {
         self.total = total
         self.destination = destination
+        self.label = label ?? destination.lastPathComponent
     }
 
     var processed: Int { done + failed.count }
@@ -29,7 +41,7 @@ final class ExportJob {
 
     /// One line for the bar when the job is over.
     var summary: String {
-        let name = destination.lastPathComponent
+        let name = label
         let photos = "\(done) photo\(done == 1 ? "" : "s")"
         switch state {
         case .running: return "Exporting \(processed) of \(total)…"
@@ -41,26 +53,22 @@ final class ExportJob {
         }
     }
 
-    func start(items: [(URL, Int?, CropRect?)], options: ExportOptions) {
-        let destination = destination
+    func start(items: [ExportItem], options: ExportOptions) {
+        let suffix = ExportOptions.sanitizedSuffix(options.nameSuffix)
         task = Task { [weak self] in
-            let created = await Task.detached(priority: .userInitiated) {
-                (try? FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)) != nil
-            }.value
-            guard created else {
-                self?.failed = items.map { $0.0.lastPathComponent }
-                self?.finish()
-                return
-            }
-            for (url, orientation, crop) in items {
+            for item in items {
                 if Task.isCancelled { break }
                 let ok = await Task.detached(priority: .userInitiated) {
-                    (try? Exporter.export(
-                        url, orientation: orientation, crop: crop, to: destination, options: options,
-                        suffix: ExportOptions.sanitizedSuffix(options.nameSuffix))) != nil
+                    guard
+                        (try? FileManager.default.createDirectory(
+                            at: item.destination, withIntermediateDirectories: true)) != nil
+                    else { return false }
+                    return (try? Exporter.export(
+                        item.url, orientation: item.orientation, crop: item.crop, to: item.destination,
+                        options: options, suffix: suffix)) != nil
                 }.value
                 guard let self else { return }
-                if ok { done += 1 } else { failed.append(url.lastPathComponent) }
+                if ok { done += 1 } else { failed.append(item.url.lastPathComponent) }
             }
             self?.finish()
         }
