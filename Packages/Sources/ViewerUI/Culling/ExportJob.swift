@@ -63,9 +63,10 @@ final class ExportJob {
                         (try? FileManager.default.createDirectory(
                             at: item.destination, withIntermediateDirectories: true)) != nil
                     else { return false }
-                    return (try? Exporter.export(
+                    let out = try? Exporter.export(
                         item.url, orientation: item.orientation, crop: item.crop, to: item.destination,
-                        options: options, suffix: suffix)) != nil
+                        options: options, suffix: suffix)
+                    return out != nil
                 }.value
                 guard let self else { return }
                 if ok { done += 1 } else { failed.append(item.url.lastPathComponent) }

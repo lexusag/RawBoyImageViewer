@@ -830,9 +830,9 @@ struct ExportSheet: View {
                     }
                     onExport(options, chosen)
                 }
-                    .buttonStyle(.rawBoyPrimary)
-                    .disabled(chosen == nil || customLongEdgeInvalid)
-                    .keyboardShortcut(.defaultAction)
+                .buttonStyle(.rawBoyPrimary)
+                .disabled(chosen == nil || customLongEdgeInvalid)
+                .keyboardShortcut(.defaultAction)
             }
         }
         .padding(DesignTokens.Spacing.xl)
