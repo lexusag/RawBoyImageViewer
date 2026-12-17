@@ -56,7 +56,8 @@ final class ExportJob {
                 if Task.isCancelled { break }
                 let ok = await Task.detached(priority: .userInitiated) {
                     (try? Exporter.export(
-                        url, orientation: orientation, crop: crop, to: destination, options: options)) != nil
+                        url, orientation: orientation, crop: crop, to: destination, options: options,
+                        suffix: ExportOptions.sanitizedSuffix(options.nameSuffix))) != nil
                 }.value
                 guard let self else { return }
                 if ok { done += 1 } else { failed.append(url.lastPathComponent) }

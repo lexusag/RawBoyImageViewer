@@ -714,6 +714,15 @@ struct ExportSheet: View {
                     .toggleStyle(.checkbox)
                     .font(Theme.body)
             }
+            row("Name") {
+                HStack {
+                    Text("Add to name")
+                        .font(Theme.body)
+                    TextField("e.g. _web", text: $options.nameSuffix)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 120)
+                }
+            }
             row("Save to") {
                 HStack {
                     Menu {
