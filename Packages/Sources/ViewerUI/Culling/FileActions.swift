@@ -26,7 +26,8 @@ extension AppModel {
         if action == .collage, ids.count < 2, browser.ratingTargets.count > 1 { ids = browser.ratingTargets }
         guard let folder = browser.folder else { return }
         // Export also takes whole folders: the selected subfolders, with the photos in them.
-        let folders = action == .export ? browser.selectedFolders : []
+        // Not from the viewer, which acts on its own photo only.
+        let folders = action == .export && !viewer.isOpen ? browser.selectedFolders : []
         guard !ids.isEmpty || !folders.isEmpty else { return }
         switch action {
         case .collage: showCollage(ids, folder)
@@ -843,11 +844,14 @@ struct ExportSheet: View {
     /// The preset whose settings and destination are what the sheet shows now.
     private var currentPreset: ExportPreset? {
         guard let chosen else { return nil }
-        return presets.first { $0.options == options && $0.destination == chosen.stored }
+        var shown = options
+        shown.replaceOriginals = false
+        return presets.first { $0.options == shown && $0.destination == chosen.stored }
     }
 
     private func apply(_ preset: ExportPreset) {
         options = preset.options
+        options.replaceOriginals = false  // destructive: never taken from a preset
         pick(ExportDestination(stored: preset.destination) ?? .same)
         namingPreset = false
     }
@@ -855,7 +859,9 @@ struct ExportSheet: View {
     private func savePreset() {
         let name = presetName.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty, let chosen else { return }
-        let preset = ExportPreset(name: name, options: options, destination: chosen.stored)
+        var saved = options
+        saved.replaceOriginals = false
+        let preset = ExportPreset(name: name, options: saved, destination: chosen.stored)
         if let i = presets.firstIndex(where: { $0.name == name }) {
             presets[i] = preset
         } else {
