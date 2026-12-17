@@ -92,25 +92,59 @@ extension AppModel {
     }
 
     /// Export… for whole folders (right-click in the sidebar), with the photos in them and their subfolders.
+    /// The sheet's Same folder and subfolders are the clicked folder's, not the open one's.
     func exportFolders(_ folders: [URL]) {
-        guard let folder = browser.folder ?? folders.first else { return }
+        guard let folder = folders.first ?? browser.folder else { return }
         showExportSheet([], folder, folders: folders)
+    }
+
+    /// Export… on the browser's selection: its photos and its folders (right-click a selected folder tile).
+    /// Unlike `perform(.export)`, it keeps the folders while the viewer is open in another window.
+    func exportBrowserSelection() {
+        guard let folder = browser.folder else { return }
+        let ids = browser.ratingTargets
+        let folders = browser.selectedFolders
+        guard !ids.isEmpty || !folders.isEmpty else { return }
+        showExportSheet(ids, folder, folders: folders)
     }
 
     private func showExportSheet(_ ids: [String], _ folder: URL, folders: [URL]) {
         guard let parent = NSApp.keyWindow ?? NSApp.mainWindow else { return }
-        var items = ids.map {
+        let photos = ids.map {
             ExportItem(
                 url: folder.appendingPathComponent($0), orientation: culling.orientation($0), crop: culling.crop($0),
                 destination: folder)
         }
-        // Photos in the chosen folders (and their subfolders) are exported where they are, or to one chosen folder.
-        // Their own crops and turns are not applied: those are kept per open folder.
-        var homes: [URL: [URL]] = [:]
-        for source in folders { Self.photos(inTree: source, depth: 0, into: &homes) }
-        for (home, urls) in homes.sorted(by: { $0.key.path < $1.key.path }) {
-            items += urls.map { ExportItem(url: $0, orientation: nil, crop: nil, destination: home) }
+        guard !folders.isEmpty else {
+            presentExportSheet(photos, folder, parent: parent)
+            return
         }
+        guard !exportScanRunning else { return }
+        exportScanRunning = true
+        // A folder from Places can be a whole volume or a cloud folder: walk it off the main thread.
+        let what = folders.count == 1 ? folders[0].lastPathComponent : "\(folders.count) folders"
+        say("Looking for photos in \(what)…")
+        Task { [weak self] in
+            let found = await Task.detached(priority: .userInitiated) { Self.photos(inTrees: folders) }.value
+            guard let self else { return }
+            exportScanRunning = false
+            // Photos in the chosen folders (and their subfolders) are exported where they are, or to one chosen
+            // folder. Their own crops and turns are not applied: those are kept per open folder.
+            var items = photos
+            for (home, urls) in found.homes.sorted(by: { $0.key.path < $1.key.path }) {
+                items += urls.map { ExportItem(url: $0, orientation: nil, crop: nil, destination: home) }
+            }
+            if found.onlineOnly > 0 {
+                let n = found.onlineOnly
+                say("\(n) photo\(n == 1 ? " is" : "s are") only in the cloud and left out")
+            } else {
+                culling.say(nil)
+            }
+            presentExportSheet(items, folder, parent: parent)
+        }
+    }
+
+    private func presentExportSheet(_ items: [ExportItem], _ folder: URL, parent: NSWindow) {
         guard !items.isEmpty else {
             say("No photos to export")
             return
@@ -136,15 +170,30 @@ extension AppModel {
         parent.beginSheet(sheet)
     }
 
+    /// The main photos of [folders] and their subfolders, by their folder, and how many were left out because
+    /// only a cloud placeholder is on this Mac (exporting would download them).
+    nonisolated static func photos(inTrees folders: [URL]) -> (homes: [URL: [URL]], onlineOnly: Int) {
+        var homes: [URL: [URL]] = [:]
+        var onlineOnly = 0
+        for source in folders { photos(inTree: source, depth: 0, into: &homes, onlineOnly: &onlineOnly) }
+        return (homes, onlineOnly)
+    }
+
     /// The main photo of each group in [folder] and its subfolders (a RAW's JPEG goes with it), by their folder.
-    private static func photos(inTree folder: URL, depth: Int, into homes: inout [URL: [URL]]) {
+    private nonisolated static func photos(
+        inTree folder: URL, depth: Int, into homes: inout [URL: [URL]], onlineOnly: inout Int
+    ) {
         if let files = try? FolderScanner.photos(in: folder) {
-            let byName = Dictionary(files.map { ($0.url.lastPathComponent, $0.url) }, uniquingKeysWith: { a, _ in a })
+            let byName = Dictionary(files.map { ($0.url.lastPathComponent, $0) }, uniquingKeysWith: { a, _ in a })
             let mains = PhotoGroups.group(files.map { $0.url.lastPathComponent }).compactMap { byName[$0.main] }
-            if !mains.isEmpty { homes[folder, default: []] += mains }
+            let local = mains.filter { !$0.isOnlineOnly }.map(\.url)
+            onlineOnly += mains.count - local.count
+            if !local.isEmpty { homes[folder, default: []] += local }
         }
         guard depth < 8 else { return }
-        for sub in FolderScanner.subfolders(of: folder) { photos(inTree: sub, depth: depth + 1, into: &homes) }
+        for sub in FolderScanner.subfolders(of: folder) {
+            photos(inTree: sub, depth: depth + 1, into: &homes, onlineOnly: &onlineOnly)
+        }
     }
 
     private func export(_ items: [ExportItem], destination: ExportDestination, current: URL, options: ExportOptions) {
@@ -166,7 +215,7 @@ extension AppModel {
         let places = Set(items.map(\.destination))
         let first = items.first?.destination ?? current
         let job = ExportJob(
-            total: items.count, destination: first, all: places.sorted { $0.path < $1.path },
+            total: items.count, destination: first, places: places.sorted { $0.path < $1.path },
             label: places.count > 1 ? "\(places.count) folders" : nil)
         job.onChange = { [weak self, weak job] in
             // The bar shows the result; over the viewer, which has no bar, say it on the photo.

@@ -384,7 +384,7 @@ struct FolderMenu: View {
         // In the grid, the selected folders (and photos) go together; in the sidebar, just this folder.
         Button("Export…") {
             if trash != nil, browser.selectedFolders.contains(url) {
-                app.perform(.export)
+                app.exportBrowserSelection()
             } else {
                 app.exportFolders([url])
             }

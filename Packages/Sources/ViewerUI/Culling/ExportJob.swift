@@ -19,7 +19,7 @@ final class ExportJob {
     enum State: Equatable { case running, finished, cancelled }
 
     let total: Int
-    /// What Show in Finder opens (the first folder written to).
+    /// The first folder written to: what Show in Finder opens when it is the only one.
     let destination: URL
     /// What the summary names: the destination folder, or \"each folder\" for a batch over several.
     let label: String
@@ -31,11 +31,11 @@ final class ExportJob {
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored var onChange: (() -> Void)?
 
-    init(total: Int, destination: URL, all: [URL] = [], label: String? = nil) {
+    init(total: Int, destination: URL, places: [URL] = [], label: String? = nil) {
         self.total = total
         self.destination = destination
         self.label = label ?? destination.lastPathComponent
-        self.places = all.isEmpty ? [destination] : all
+        self.places = places.isEmpty ? [destination] : places
     }
 
     var processed: Int { done + failed.count }
@@ -89,11 +89,36 @@ final class ExportJob {
     }
 
     func reveal() {
-        if places.count > 1 {
-            NSWorkspace.shared.activateFileViewerSelecting(places)
-        } else {
-            NSWorkspace.shared.open(destination)
+        switch Self.revealPlan(places) {
+        case .select(let urls): NSWorkspace.shared.activateFileViewerSelecting(urls)
+        case .open(let url): NSWorkspace.shared.open(url)
         }
+    }
+
+    enum Reveal: Equatable {
+        case select([URL])
+        case open(URL)
+    }
+
+    /// Finder opens a window for each parent of the folders it selects, so a few folders are selected and more than
+    /// [maxSelected] open their nearest common folder instead.
+    nonisolated static func revealPlan(_ places: [URL], maxSelected: Int = 8) -> Reveal {
+        guard let first = places.first else { return .open(FileManager.default.homeDirectoryForCurrentUser) }
+        if places.count == 1 { return .open(first) }
+        if places.count <= maxSelected { return .select(places) }
+        return .open(commonFolder(places))
+    }
+
+    /// The deepest folder that contains all of [urls] (or is one of them).
+    nonisolated static func commonFolder(_ urls: [URL]) -> URL {
+        let paths = urls.map { $0.standardizedFileURL.pathComponents }
+        guard var common = paths.first else { return URL(fileURLWithPath: "/") }
+        for path in paths.dropFirst() {
+            var n = 0
+            while n < common.count, n < path.count, common[n] == path[n] { n += 1 }
+            common = Array(common.prefix(n))
+        }
+        return URL(fileURLWithPath: NSString.path(withComponents: common.isEmpty ? ["/"] : common))
     }
 }
 
