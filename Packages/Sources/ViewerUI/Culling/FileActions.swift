@@ -716,7 +716,7 @@ struct ExportSheet: View {
                     .font(Theme.body)
             }
             row("Originals") {
-                Toggle("Replace same-named files in the photos' folder (old ones to the Trash)", isOn: $options.replaceOriginals)
+                Toggle("Replace same-named files in the photos' folder", isOn: $options.replaceOriginals)
                     .toggleStyle(.checkbox)
                     .font(Theme.body)
             }
@@ -778,8 +778,9 @@ struct ExportSheet: View {
                     if options.replaceOriginals, chosen == .same, options.nameSuffix.isEmpty {
                         let alert = NSAlert()
                         alert.messageText = "Replace the original files?"
-                        alert.informativeText = "JPEG and HEIC files with the same name are replaced by the exported "
-                            + "version. The old files go to the Trash."
+                        alert.informativeText =
+                            "JPEG and HEIC files with the same name are replaced by the exported version. "
+                            + "The old files go to the Trash."
                         alert.addButton(withTitle: "Replace")
                         alert.addButton(withTitle: "Cancel")
                         guard alert.runModal() == .alertFirstButtonReturn else { return }
