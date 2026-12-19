@@ -37,6 +37,7 @@ extension AppModel {
         case .clipboard: copyToClipboard(ids, folder)
         case .share: share(ids, folder)
         case .sendToAuto(let how): sendToAuto(ids.map { folder.appendingPathComponent($0) }, as: how)
+        case .sendToVideo: sendToVideo(ids.map { folder.appendingPathComponent($0) })
         case .sendTo(let path): send(ids.map { folder.appendingPathComponent($0) }, to: URL(fileURLWithPath: path))
         }
     }
@@ -576,6 +577,28 @@ extension AppModel {
                 try await ViewerHost.handOff.sendToAuto(urls, as: how)
                 let what = urls.count == 1 ? urls[0].lastPathComponent : "\(urls.count) photos"
                 say("Sent \(what) to RawBoy Auto as \(how.label)")
+            } catch {
+                say("Couldn't open RawBoy Desktop")
+            }
+        }
+    }
+
+    /// Adds the videos among [urls] to RawBoy Desktop's Video timeline, in the browser's order.
+    func sendToVideo(_ urls: [URL]) {
+        let videos = urls.filter { PhotoFileType(fileName: $0.lastPathComponent) == .video }
+        guard !videos.isEmpty else {
+            say("No videos selected")
+            return
+        }
+        guard ViewerHost.handOff.canSendToVideo else {
+            say("RawBoy Desktop isn't installed")
+            return
+        }
+        Task { @MainActor in
+            do {
+                try await ViewerHost.handOff.sendToVideo(videos)
+                let what = videos.count == 1 ? videos[0].lastPathComponent : "\(videos.count) videos"
+                say("Sent \(what) to RawBoy Video")
             } catch {
                 say("Couldn't open RawBoy Desktop")
             }

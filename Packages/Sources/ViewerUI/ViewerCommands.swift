@@ -1,3 +1,4 @@
+import RawBoyBrowseKit
 import SwiftUI
 
 /// The File, Edit, Photo and View menu items of the browser and viewer. The host adds its own (About, updates) around them.
@@ -179,6 +180,10 @@ public struct ViewerPhotoCommands: Commands {
                 Button("Send to RawBoy Auto…") { app.perform(.sendToAuto(nil)) }
                     .keyboardShortcut("a", modifiers: [.command, .shift])
                     .disabled(!ViewerHost.handOff.canSendToAuto)
+                Button("Send to RawBoy Video") { app.perform(.sendToVideo) }
+                    .disabled(
+                        !ViewerHost.handOff.canSendToVideo
+                            || !app.actionTargets.contains { PhotoFileType(fileName: $0) == .video })
                 Divider()
                 // Here, not in `ViewerCommands`: a host that adds only this menu (RawBoy Desktop) gets ⌘⌫ too.
                 Button("Move to Trash…") { app.moveToTrash() }

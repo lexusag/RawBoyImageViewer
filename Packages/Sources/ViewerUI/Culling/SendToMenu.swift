@@ -40,8 +40,15 @@ struct EditorAndAutoMenu: View {
     let ids: [String]
 
     var body: some View {
-        Button("Send to \(app.viewer.model.editor.name)") { app.openInEditor(ids) }
-        if ViewerHost.handOff.canSendToAuto {
+        let hasVideo = ids.contains { PhotoFileType(fileName: $0) == .video }
+        let hasPhoto = ids.contains { PhotoFileType(fileName: $0) != .video }
+        if hasVideo, ViewerHost.handOff.canSendToVideo {
+            Button("Send to RawBoy Video") { app.perform(.sendToVideo, ids) }
+        }
+        if hasPhoto {
+            Button("Send to \(app.viewer.model.editor.name)") { app.openInEditor(ids) }
+        }
+        if hasPhoto, ViewerHost.handOff.canSendToAuto {
             Menu("Send to RawBoy Auto") {
                 ForEach(AutoImport.allCases, id: \.self) { how in
                     Button(how.label) { app.perform(.sendToAuto(how), ids) }

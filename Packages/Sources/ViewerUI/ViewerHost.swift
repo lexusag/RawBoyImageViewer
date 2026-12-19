@@ -33,12 +33,18 @@ public protocol PhotoHandOff {
     var canSendToAuto: Bool { get }
     /// Adds [urls] (photos and folders) to Auto's batch as [how]; throws when it can't be opened.
     func sendToAuto(_ urls: [URL], as how: AutoImport) async throws
+    /// Whether "Send to RawBoy Video" can be offered.
+    var canSendToVideo: Bool { get }
+    /// Adds the video files [urls] as clips to the end of RawBoy Video's timeline; throws when it can't be opened.
+    func sendToVideo(_ urls: [URL]) async throws
     /// Opens [url] in the host's own editor and returns true; false when the host has none in-process (the viewer
     /// then opens the photo in `editor`'s app).
     func openInEditor(_ url: URL) async -> Bool
 }
 
 extension PhotoHandOff {
+    public var canSendToVideo: Bool { false }
+    public func sendToVideo(_ urls: [URL]) async throws {}
     public func openInEditor(_ url: URL) async -> Bool { false }
 }
 

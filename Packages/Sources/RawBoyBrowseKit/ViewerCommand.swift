@@ -7,6 +7,19 @@ public enum FileAction: Equatable, Sendable {
     case sendTo(String)
     /// Add to RawBoy Desktop's Auto batch as Looks, Film or As is; nil asks.
     case sendToAuto(AutoImport?)
+    /// Add the videos to the timeline of RawBoy Desktop's Video mode.
+    case sendToVideo
+}
+
+/// The link RawBoy Desktop's Video mode takes clips from: `rawboy-desktop://video?path=/a/b.mov&path=…`.
+public enum VideoImport {
+    public static func link(_ paths: [String]) -> URL? {
+        var link = URLComponents()
+        link.scheme = "rawboy-desktop"
+        link.host = "video"
+        link.queryItems = paths.map { URLQueryItem(name: "path", value: $0) }
+        return link.url
+    }
 }
 
 /// How RawBoy Auto takes photos sent to it (its "New photos" choice): a film LUT on the automatic develop, developed as
