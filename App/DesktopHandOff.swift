@@ -45,6 +45,16 @@ struct DesktopHandOff: PhotoHandOff {
         }
     }
 
+    var canSendToVideo: Bool { rawBoyDesktop.map(handlesAutoLink) ?? false }
+
+    /// Adds the videos to RawBoy Desktop's Video timeline through `rawboy-desktop://video` (it starts the app if needed).
+    func sendToVideo(_ urls: [URL]) async throws {
+        guard let app = rawBoyDesktop, handlesAutoLink(app), let link = VideoImport.link(urls.map(\.path)) else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        _ = try await NSWorkspace.shared.open([link], withApplicationAt: app, configuration: .init())
+    }
+
     /// Whether [app] declares the `rawboy-desktop` URL scheme (older builds don't).
     private func handlesAutoLink(_ app: URL) -> Bool {
         let types = Bundle(url: app)?.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]] ?? []

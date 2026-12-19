@@ -30,6 +30,10 @@ struct HostTests {
         let sent: Memory
         var editor: (name: String, url: URL?) { ("Pro", URL(fileURLWithPath: "/Apps/Pro.app")) }
         var canSendToAuto: Bool { true }
+        var canSendToVideo: Bool { true }
+        func sendToVideo(_ urls: [URL]) async throws {
+            sent.values["videos"] = urls.map(\.lastPathComponent)
+        }
         func openInEditor(_ url: URL) async -> Bool {
             sent.values["editor"] = url.lastPathComponent
             return true
@@ -99,6 +103,18 @@ struct HostTests {
         try await Task.sleep(for: .milliseconds(300))
         #expect(sent.values["urls"] as? [String] == ["a.DNG"])
         #expect(sent.values["how"] as? String == AutoImport.film.rawValue)
+    }
+
+    @Test func onlyVideosAreSentToTheHostsVideoMode() async throws {
+        let sent = Memory()
+        let old = ViewerHost.handOff
+        ViewerHost.handOff = RecordingHandOff(sent: sent)
+        defer { ViewerHost.handOff = old }
+        let app = withStore(Memory()) { AppModel() }
+        app.sendToVideo(
+            ["/p/a.DNG", "/p/b.mov", "/p/c.MP4"].map { URL(fileURLWithPath: $0) })
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(sent.values["videos"] as? [String] == ["b.mov", "c.MP4"])
     }
 
     @Test func theEditorKeyOpensThePhotoInTheHostsOwnEditor() async throws {
