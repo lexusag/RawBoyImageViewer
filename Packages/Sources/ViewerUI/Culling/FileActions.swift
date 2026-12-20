@@ -779,26 +779,28 @@ struct ExportSheet: View {
                 }
             }
             row("Long edge") {
-                Segmented(
-                    options: ExportOptions.sizes.map { ($0, $0.map { "\($0) px" } ?? "Full size") },
-                    selection: Binding(
-                        get: { options.longEdge },
-                        set: {
-                            options.longEdge = $0
-                        }))
-                HStack(spacing: DesignTokens.Spacing.sm) {
-                    TextField("Custom", text: $customLongEdge)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 90)
-                        .onSubmit(applyCustomLongEdge)
-                        .onChange(of: customLongEdge) { _, _ in applyCustomLongEdge() }
-                    Text("px")
-                        .font(Theme.label)
-                        .foregroundStyle(Theme.ashMuted)
-                    if customLongEdgeInvalid {
-                        Text(rangeNote)
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
+                    Segmented(
+                        options: ExportOptions.sizes.map { ($0, $0.map { "\($0)" } ?? "Full size") },
+                        selection: Binding(
+                            get: { options.longEdge },
+                            set: {
+                                options.longEdge = $0
+                            }))
+                    HStack(spacing: DesignTokens.Spacing.sm) {
+                        TextField("Custom", text: $customLongEdge)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 90)
+                            .onSubmit(applyCustomLongEdge)
+                            .onChange(of: customLongEdge) { _, _ in applyCustomLongEdge() }
+                        Text("px")
                             .font(Theme.label)
-                            .foregroundStyle(Theme.amber)
+                            .foregroundStyle(Theme.ashMuted)
+                        if customLongEdgeInvalid {
+                            Text(rangeNote)
+                                .font(Theme.label)
+                                .foregroundStyle(Theme.amber)
+                        }
                     }
                 }
             }
