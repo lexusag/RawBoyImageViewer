@@ -7,6 +7,16 @@ struct PhotoGroupsTests {
         #expect(groups == [PhotoGroup(stem: "DSCF1", main: "DSCF1.RAF", companions: ["DSCF1.JPG"], sidecars: [])])
     }
 
+    @Test func jpgAndJpegOfOneNameAreTwoPhotos() {
+        let groups = PhotoGroups.group(["a.jpg", "a.jpeg", "a.jpeg.xmp"])
+        #expect(groups.map(\.main) == ["a.jpeg", "a.jpg"])
+        #expect(groups.allSatisfy { $0.companions.isEmpty })
+        #expect(groups[0].sidecars == ["a.jpeg.xmp"])
+        #expect(groups[1].sidecars == [])
+        let withRaw = PhotoGroups.group(["a.jpg", "a.jpeg", "a.cr2"])
+        #expect(withRaw.count == 1)
+    }
+
     @Test func videoIsNeverMainWhenAPictureSharesItsName() {
         let groups = PhotoGroups.group(["IMG_1.AVI", "IMG_1.HEIC", "clip.mp4"])
         #expect(groups.map(\.main) == ["clip.mp4", "IMG_1.HEIC"])

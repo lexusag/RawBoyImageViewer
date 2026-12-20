@@ -59,21 +59,45 @@ public enum PhotoGroups {
             sidecars[key, default: []].append(name)
         }
 
-        let groups = byStem.map { key, files -> PhotoGroup in
-            // The raw is the main file; a video (a Live Photo's clip) never is, when a picture shares its name.
-            func rank(_ name: String) -> Int {
-                switch PhotoFileType(fileName: name) {
-                case .raw: 0
-                case .video: 2
-                default: 1
-                }
+        func rank(_ name: String) -> Int {
+            switch PhotoFileType(fileName: name) {
+            case .raw: 0
+            case .video: 2
+            default: 1
             }
+        }
+        func isJpeg(_ name: String) -> Bool {
+            guard let dot = name.lastIndex(of: ".") else { return false }
+            return ["jpg", "jpeg"].contains(name[name.index(after: dot)...].lowercased())
+        }
+        var groups: [PhotoGroup] = []
+        for (key, files) in byStem {
+            // The raw is the main file; a video (a Live Photo's clip) never is, when a picture shares its name.
             let sorted = files.sorted { a, b in
                 rank(a) != rank(b) ? rank(a) < rank(b) : a.localizedStandardCompare(b) == .orderedAscending
             }
-            return PhotoGroup(
-                stem: stem(of: sorted[0]), main: sorted[0], companions: Array(sorted.dropFirst()),
-                sidecars: (sidecars[key] ?? []).sorted())
+            let all = (sidecars[key] ?? []).sorted()
+            // Without a raw, NAME.jpg and NAME.jpeg are two pictures, not a pair: each is its own photo.
+            var mains = [sorted[0]]
+            var companions = Array(sorted.dropFirst())
+            if rank(sorted[0]) != 0 && isJpeg(sorted[0]) {
+                let twins = companions.filter(isJpeg)
+                mains += twins
+                companions.removeAll(where: isJpeg)
+            }
+            for (i, main) in mains.enumerated() {
+                // NAME.EXT.xmp goes with its own file; a bare NAME.xmp with the first photo.
+                let own = all.filter { side in
+                    let inner = Self.stem(of: side)
+                    if isPhoto(inner) { return inner.lowercased() == main.lowercased() }
+                    return i == 0
+                }
+                let claimed = mains.count == 1 ? all : own
+                groups.append(
+                    PhotoGroup(
+                        stem: stem(of: main), main: main, companions: i == 0 ? companions : [],
+                        sidecars: claimed))
+            }
         }
         return groups.sorted { $0.main.localizedStandardCompare($1.main) == .orderedAscending }
     }
