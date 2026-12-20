@@ -110,7 +110,7 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
 // --- Export ---
 
 /**
- * The export sheet, as the Mac's: size (full, 3000, 2048, 1080 or a typed long edge), a fixed ratio, JPEG quality and
+ * The export sheet, as the Mac's: size (full, 5000, 4000, 3000, 2000, 1080 or a typed long edge), a fixed ratio, JPEG quality and
  * whether the location stays. Instagram sets 1440 px on the short side at 3:4 in one tap. JPEGs go to `_export`.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -123,7 +123,9 @@ fun ExportSheet(
 ) {
     var o by remember { mutableStateOf(initial) }
     var custom by remember {
-        mutableStateOf(initial.longEdge?.takeIf { it !in ExportOptions.SIZES }?.toString() ?: "")
+        mutableStateOf(
+            (initial.longEdge?.takeIf { it !in ExportOptions.SIZES } ?: initial.customLongEdge)?.toString() ?: "",
+        )
     }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -138,7 +140,7 @@ fun ExportSheet(
                 "Export ${if (count == 1) "1 photo" else "$count photos"}",
                 "JPEGs into ${ExportOptions.FOLDER_NAME} beside the photos, with turns and crops",
             )
-            OutlinedButton(onClick = { o = ExportOptions.instagram(o); custom = "" }) {
+            OutlinedButton(onClick = { o = ExportOptions.instagram(o) }) {
                 Text(
                     if (o.isInstagram) "Instagram: 1440 px short side, ${o.crop?.label}" else "Instagram",
                     color = if (o.isInstagram) DarkroomColours.SafelightAmber else DarkroomColours.PaperWhite,
@@ -149,9 +151,8 @@ fun ExportSheet(
                 ExportOptions.SIZES.forEach { size ->
                     ChoiceChip(
                         size?.let { "$it px" } ?: "Full size",
-                        o.shortEdge == null && o.longEdge == size && custom.isEmpty(),
+                        o.shortEdge == null && o.longEdge == size,
                     ) {
-                        custom = ""
                         o = o.copy(longEdge = size, shortEdge = null)
                     }
                 }
@@ -160,7 +161,7 @@ fun ExportSheet(
                 value = custom,
                 onValueChange = { t ->
                     custom = t.filter { it.isDigit() }.take(5)
-                    ExportOptions.parseLongEdge(custom)?.let { o = o.copy(longEdge = it, shortEdge = null) }
+                    ExportOptions.parseLongEdge(custom)?.let { o = o.copy(longEdge = it, shortEdge = null, customLongEdge = it) }
                 },
                 label = { Text("Other long edge (px)") },
                 singleLine = true,

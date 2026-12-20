@@ -95,7 +95,7 @@ public struct ExportOptions: Codable, Equatable, Sendable {
     }
 
     /// The sizes the export sheet offers.
-    public static let sizes: [Int?] = [nil, 3000, 2048, 1080]
+    public static let sizes: [Int?] = [nil, 5000, 4000, 3000, 2000, 1080]
 
     /// The custom long edge the export sheet accepts, in pixels.
     public static let customLongEdgeRange = 64...20_000

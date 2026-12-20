@@ -11,6 +11,7 @@ extension AppModel {
         static let exportFolder = "export.folder"
         static let exportDestination = "export.destination"
         static let exportPresets = "export.presets"
+        static let exportCustomLongEdge = "export.customLongEdge"
         static let recentDestinations = "files.recentDestinations"
     }
 
@@ -82,6 +83,12 @@ extension AppModel {
             ViewerSettings.current.set(newValue.stored, forKey: FileKeys.exportDestination)
             if case .path(let url) = newValue { exportFolder = url }
         }
+    }
+
+    /// The last custom long edge typed in the export sheet, kept while a preset size is chosen.
+    static var exportCustomLongEdge: String {
+        get { ViewerSettings.current.string(forKey: FileKeys.exportCustomLongEdge) ?? "" }
+        set { ViewerSettings.current.set(newValue, forKey: FileKeys.exportCustomLongEdge) }
     }
 
     static var exportPresets: [ExportPreset] {
@@ -699,8 +706,8 @@ struct ExportSheet: View {
     @State private var presetName = ""
     @State private var makingNew = false
     @State private var newName = ""
-    /// What is typed in the custom long edge field; empty while a preset size is chosen.
-    @State private var customLongEdge = ""
+    /// What is typed in the custom long edge field: the last custom value, kept while a preset size is chosen.
+    @State private var customLongEdge = AppModel.exportCustomLongEdge
     let onCancel: () -> Void
     let onExport: (ExportOptions, ExportDestination) -> Void
 
@@ -715,7 +722,10 @@ struct ExportSheet: View {
 
     /// A valid typed size becomes the long edge; an invalid one leaves the last good size and shows the range.
     private func applyCustomLongEdge() {
-        if let n = ExportOptions.parseLongEdge(customLongEdge) { options.longEdge = n }
+        if let n = ExportOptions.parseLongEdge(customLongEdge) {
+            options.longEdge = n
+            AppModel.exportCustomLongEdge = customLongEdge
+        }
     }
 
     private var chosen: ExportDestination? {
@@ -775,7 +785,6 @@ struct ExportSheet: View {
                         get: { options.longEdge },
                         set: {
                             options.longEdge = $0
-                            customLongEdge = ""
                         }))
                 HStack(spacing: DesignTokens.Spacing.sm) {
                     TextField("Custom", text: $customLongEdge)
@@ -800,7 +809,6 @@ struct ExportSheet: View {
                         selection: $options.shortEdge)
                     Button("Instagram") {
                         options = .instagram(from: options)
-                        customLongEdge = ""
                     }
                     .buttonStyle(.rawBoy)
                     .help("3:4 crop, 1440 px short edge, sRGB JPEG, no enlarging")
