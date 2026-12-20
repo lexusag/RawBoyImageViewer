@@ -45,6 +45,9 @@ struct PhotoList: View {
                     .padding(.vertical, DesignTokens.Spacing.sm)
                     .marqueeSurface(marquee, browser: browser) { focused = true }
                 }
+                // A new folder is a new scroll view, so it starts at the top (or at the photo it was asked to select).
+                // Opening and closing a photo leaves the browser as it is, so its position stays.
+                .id(browser.folder)
                 .onChange(of: browser.scrollRequest) {
                     if let anchor = browser.anchor { proxy.scrollTo(anchor) }
                 }
