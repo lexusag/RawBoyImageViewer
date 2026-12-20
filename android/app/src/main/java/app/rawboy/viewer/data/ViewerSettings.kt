@@ -85,6 +85,7 @@ class ViewerSettings(private val context: Context) {
         val SLIDESHOW_FRAMING = stringPreferencesKey("slideshow_framing")
         val SLIDESHOW_LOOP = booleanPreferencesKey("slideshow_loop")
         val EXPORT_LONG_EDGE = intPreferencesKey("export_long_edge") // 0 = full size
+        val EXPORT_CUSTOM_LONG_EDGE = intPreferencesKey("export_custom_long_edge") // 0 = none
         val EXPORT_SHORT_EDGE = intPreferencesKey("export_short_edge") // 0 = free
         val EXPORT_CROP = stringPreferencesKey("export_crop")
         val EXPORT_QUALITY = intPreferencesKey("export_quality")
@@ -119,6 +120,7 @@ class ViewerSettings(private val context: Context) {
                 crop = ExportCrop.entries.firstOrNull { it.name == p[Keys.EXPORT_CROP] },
                 quality = (p[Keys.EXPORT_QUALITY] ?: 90).coerceIn(50, 100),
                 removeLocation = p[Keys.EXPORT_REMOVE_LOCATION] ?: false,
+                customLongEdge = (p[Keys.EXPORT_CUSTOM_LONG_EDGE] ?: 0).takeIf { it > 0 },
             ),
             recentDestinations = p[Keys.RECENT_DESTINATIONS]?.split('\n')?.filter { it.isNotEmpty() } ?: emptyList(),
         )
@@ -168,6 +170,7 @@ class ViewerSettings(private val context: Context) {
     suspend fun setExport(o: ExportOptions) = context.dataStore.edit {
         it[Keys.EXPORT_LONG_EDGE] = o.longEdge ?: 0
         it[Keys.EXPORT_SHORT_EDGE] = o.shortEdge ?: 0
+        it[Keys.EXPORT_CUSTOM_LONG_EDGE] = o.customLongEdge ?: 0
         val crop = o.crop
         if (crop == null) it.remove(Keys.EXPORT_CROP) else it[Keys.EXPORT_CROP] = crop.name
         it[Keys.EXPORT_QUALITY] = o.quality

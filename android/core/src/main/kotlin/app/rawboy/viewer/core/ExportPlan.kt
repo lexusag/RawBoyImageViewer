@@ -24,12 +24,14 @@ data class ExportOptions(
     /** 50..100. */
     val quality: Int = 90,
     val removeLocation: Boolean = false,
+    /** The last custom long edge typed in the sheet; kept while a preset size is chosen. */
+    val customLongEdge: Int? = null,
 ) {
     val isInstagram: Boolean get() = longEdge == null && shortEdge == INSTAGRAM_SHORT_EDGE && crop != null
 
     companion object {
         /** The sizes the export sheet offers (null = full size). */
-        val SIZES: List<Int?> = listOf(null, 3000, 2048, 1080)
+        val SIZES: List<Int?> = listOf(null, 5000, 4000, 3000, 2000, 1080)
         val CUSTOM_RANGE = 64..20_000
         const val INSTAGRAM_SHORT_EDGE = 1440
         const val FOLDER_NAME = "_export"

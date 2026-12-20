@@ -9,7 +9,7 @@ struct ExportOptionsTests {
     }
 
     @Test func oldSavedOptionsDecodeWithoutTheNewKeys() throws {
-        let old = ExportOptions(longEdge: 2048, nameSuffix: "_x", replaceOriginals: true)
+        let old = ExportOptions(longEdge: 2000, nameSuffix: "_x", replaceOriginals: true)
         var object = try #require(
             JSONSerialization.jsonObject(with: JSONEncoder().encode(old)) as? [String: Any])
         object["nameSuffix"] = nil
@@ -18,6 +18,6 @@ struct ExportOptionsTests {
             ExportOptions.self, from: JSONSerialization.data(withJSONObject: object))
         #expect(decoded.nameSuffix == "")
         #expect(decoded.replaceOriginals == false)
-        #expect(decoded.longEdge == 2048)
+        #expect(decoded.longEdge == 2000)
     }
 }
