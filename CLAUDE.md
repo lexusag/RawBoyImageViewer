@@ -129,6 +129,8 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
   - `BrowserFileHost` (File System Access; picked folders and files become top folders, `/Holiday/IMG_1.CR3`),
     `MemoryFileHost` (tests; `windows: true` for Windows' paths and case rules; `reads` lists what was read).
   - `contract.ts` (`@rawboy/viewer/host/contract`): the tests every `FileHost` must pass. A new rule for hosts goes there.
+  - Releases: `release.yml`'s `web` job attaches the built package, `rawboy-viewer-<version>.tgz`, to each `v…` release, with the
+    tag's version. RawBoy pins it (`web/viewer-source.sh` there), so a file that is out is never replaced.
 
 ## Testing
 
