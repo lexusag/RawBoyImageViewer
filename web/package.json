@@ -1,0 +1,13 @@
+{
+  "name": "rawboy-viewer-web",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces",
+    "check": "npm run check --workspaces",
+    "test": "npm test --workspaces"
+  }
+}

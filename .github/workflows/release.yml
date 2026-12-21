@@ -217,3 +217,44 @@ jobs:
         if: always()
         run: rm -f android/release.jks android/keystore.properties
 
+  # @rawboy/viewer as one built file, rawboy-viewer-<version>.tgz: RawBoy's web build installs it by this address, so it
+  # needn't build the Viewer.
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+
+      - name: Test, build and pack
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+        run: |
+          npm ci
+          npm test
+          npm version "${TAG#v}" --workspace packages/viewer --no-git-tag-version --allow-same-version
+          npm run build
+          npm pack --workspace packages/viewer
+
+      # Never replaced, unlike the app's files: RawBoy's lock file holds this file's checksum, so another one under the same
+      # name would break its builds. A second run for the same tag leaves the first one there.
+      - name: Attach the package to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          file="rawboy-viewer-${TAG#v}.tgz"
+          if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qxF "$file"; then
+            echo "$file is attached already"
+          else
+            gh release upload "$TAG" "$file"
+          fi

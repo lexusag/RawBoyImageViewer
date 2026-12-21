@@ -249,6 +249,7 @@ RawBoyImageViewer/
 │   └── Sources/ViewerUI the screens, no app shell and no RawBoy engine code:
 │       AppModel, Trace, ViewerHost (what the host gives it), ViewerSettingsStore, ViewerCommands (menus),
 │       Browser/ Viewer/ Panels/ Culling/ Compare/ Help/ Settings/ Theme/
+├── web/                 @rawboy/viewer (TypeScript, for the Windows port): host interfaces so far
 ├── branding/  docs/  tools/   (icon source, releasing guide and notes, smoke tests, release, icons, tokens check)
 ├── PLAN.md  CLAUDE.md  README.md  LICENSE  appcast.xml (the update feed)
 ```
@@ -284,7 +285,7 @@ RawBoyImageViewer/
 | M8 ✅ | Ship | Settings, Help, VoiceOver, Reduce Motion, icon, `tools/release.sh` |
 | After M8 ✅ | Owner's requests | Folder watching; crop in RawBoy's fields; subfolder tiles, favourites, hold-to-zoom, Return to the browser, fuller EXIF, filmstrip wheel, portrait thumbnails (from trying the app); MIT; public repo; Personal Team signing; Sparkle; **v0.1 pre-release** |
 | Later | RawBoy desktop | `E` opens RawBoy Desktop (`app.rawboy.desktop`) when installed ✅. Still to do: move RawBoyBrowseKit into the RawBoy repo; real preview through RawBoy's engine; Send to Auto |
-| Later | Windows | Port the UI. RawBoyBrowseKit serves as the portable spec |
+| Later | Windows | Port the UI. RawBoyBrowseKit serves as the portable spec. Plan: RawBoy's [docs/windows-port.md](https://github.com/lexusag/RawBoy/blob/main/docs/windows-port.md) (Tauri 2 + a TypeScript port of the Kit and ViewerUI, kept here under MIT) |
 
 ---
 

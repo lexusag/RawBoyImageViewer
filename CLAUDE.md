@@ -118,8 +118,24 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
     packages or `_bin`), `CloudStatus` (ubiquitous status or `SF_DATALESS`). Scanning reads directory entries only,
     never file contents: photo folders are often cloud sync folders where reading a placeholder downloads it. Nothing
     reads an online-only file except opening it in the viewer (and prefetching its direct neighbours).
+- `web/` (npm workspace, MIT; plan: RawBoy's `docs/windows-port.md`): `packages/viewer` = `@rawboy/viewer`, the TypeScript side
+  of the Windows port, also for RawBoy's website. It never imports from RawBoy. So far `src/host/`, what every screen goes
+  through instead of a browser or Tauri API:
+  - `FileHost` (list, stat, read, ranges, atomic write, move, copy, recycle, watch, places, caches), `ShellHost` (pickers,
+    windows, taskbar, open-with, quit guard; interface only), `SettingsStore` (twin of `ViewerSettingsStore`). Abilities are
+    in `host.can`; the methods of missing ones reject with `unsupported`. Everything rejects with `HostError` (`code`).
+  - Paths are the host's own: take them apart only with `host.paths`. Nothing overwrites without `replace: true`. Listing
+    and `stat` never read contents (the cloud rule).
+  - `BrowserFileHost` (File System Access; picked folders and files become top folders, `/Holiday/IMG_1.CR3`),
+    `MemoryFileHost` (tests; `windows: true` for Windows' paths and case rules; `reads` lists what was read).
+  - `contract.ts` (`@rawboy/viewer/host/contract`): the tests every `FileHost` must pass. A new rule for hosts goes there.
+  - Releases: `release.yml`'s `web` job attaches the built package, `rawboy-viewer-<version>.tgz`, to each `v…` release, with the
+    tag's version. RawBoy pins it (`web/viewer-source.sh` there), so a file that is out is never replaced.
 
 ## Testing
+
+- `cd web && npm ci && npm run check && npm run build && npm test`: the web package. `*.browser.test.ts` run in the
+  installed Chrome (`CHROME_PATH` names another one).
 
 - **Two manifests.** `Packages/Package.swift` is the Viewer app's package (the Xcode project and `swift test --package-path
   Packages` use it); `Package.swift` at the repository root declares the same libraries from `Packages/` (`path:`) because
@@ -135,7 +151,7 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
   `swift format format -i -r …` fixes most of it. **Run `swift format format -i` on every Swift file you change before
   committing** (formatting was most of CI's failures). `git config core.hooksPath tools/hooks` turns on
   `tools/hooks/pre-commit`, which does it for staged files.
-- CI (`.github/workflows/ci.yml`, required check "CI passed"): `changes` decides which jobs run (lint, build, android,
+- CI (`.github/workflows/ci.yml`, required check "CI passed"): `changes` decides which jobs run (lint, build, android, web,
   workflows: actionlint); add new jobs to `ci-passed`'s `needs`. macOS jobs run on `macos-26` with
   `tools/ci/select-xcode.sh` (a copy of RawBoy's; the `XCODE_VERSION` repo variable pins it, same value in both repos),
   so the Viewer is checked with the Xcode RawBoy Desktop builds it with. Actions are pinned to commit SHAs (Dependabot

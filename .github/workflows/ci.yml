@@ -23,6 +23,7 @@ jobs:
     outputs:
       app: ${{ steps.diff.outputs.app }}
       android: ${{ steps.diff.outputs.android }}
+      web: ${{ steps.diff.outputs.web }}
       workflows: ${{ steps.diff.outputs.workflows }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -36,23 +37,24 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
           MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
-          out() { echo "app=$1" >> "$GITHUB_OUTPUT"; echo "android=$2" >> "$GITHUB_OUTPUT"; echo "workflows=$3" >> "$GITHUB_OUTPUT"; }
+          out() { echo "app=$1" >> "$GITHUB_OUTPUT"; echo "android=$2" >> "$GITHUB_OUTPUT"; echo "workflows=$3" >> "$GITHUB_OUTPUT"; echo "web=$4" >> "$GITHUB_OUTPUT"; }
           if [ "$MANUAL" = true ] || [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] ||
             ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             echo "Manual run or no usable base commit: checking everything."
-            out true true true; exit 0
+            out true true true true; exit 0
           fi
           files=$(git diff --name-only "$BASE" "$HEAD")
           echo "Changed files:"; echo "$files"
-          # The Mac app: anything but docs, licence, the Sparkle feed (the release workflow pushes it), branding sources and
-          # the Android app. Swift, project.yml, resources, Package files, tools/ and workflows all build.
-          app=false; android=false; workflows=false
-          echo "$files" | grep -Evq '^(docs/|branding/|android/|.*\.md$|LICENSE$|appcast\.xml$|\.gitignore$)' && app=true
+          # The Mac app: anything but docs, licence, the Sparkle feed (the release workflow pushes it), branding sources,
+          # the Android app and the web package. Swift, project.yml, resources, Package files, tools/ and workflows all build.
+          app=false; android=false; workflows=false; web=false
+          echo "$files" | grep -Evq '^(docs/|branding/|android/|web/|.*\.md$|LICENSE$|appcast\.xml$|\.gitignore$)' && app=true
           # The Android app shares the conformance fixtures with the Swift tests.
           echo "$files" | grep -Eq '^(android/|Packages/Tests/RawBoyBrowseKitTests/Fixtures/|\.github/workflows/ci\.yml$)' && android=true
           echo "$files" | grep -Eq '^(\.github/|tools/ci/)' && workflows=true
-          echo "app=$app android=$android workflows=$workflows"
-          out "$app" "$android" "$workflows"
+          echo "$files" | grep -Eq '^(web/|\.github/workflows/ci\.yml$)' && web=true
+          echo "app=$app android=$android workflows=$workflows web=$web"
+          out "$app" "$android" "$workflows" "$web"
 
   # Its own job, so a formatting slip still lets the build and tests report in the same run. Run
   # `tools/hooks/pre-commit` (or `swift format format -i -r ...`, see CLAUDE.md) before committing to never see it fail.
@@ -134,6 +136,40 @@ jobs:
       - name: Compile app & run unit tests
         run: ./gradlew --console=plain :app:compileDebugKotlin :app:testDebugUnitTest
 
+  # The TypeScript package for the Windows app and RawBoy's website: type check, build and tests, some of them in the
+  # runner's own Chrome (its file system can't be faked well).
+  web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # The tests use the Chrome that is on the runner, so Playwright needn't download one.
+      - name: Install packages
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+        run: npm ci
+
+      - name: Type check
+        run: npm run check
+
+      - name: Build
+        run: npm run build
+
+      - name: Tests
+        run: npm test
+
   # actionlint over the workflows (the release workflow runs rarely, so its mistakes otherwise surface on release day),
   # with shellcheck at warning level for the run scripts.
   workflows:
@@ -153,7 +189,7 @@ jobs:
   # it checks changed, red when anything failed or was cancelled. Add new jobs to `needs`.
   ci-passed:
     name: CI passed
-    needs: [changes, lint, build, android, workflows]
+    needs: [changes, lint, build, android, web, workflows]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
