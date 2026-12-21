@@ -249,6 +249,7 @@ RawBoyImageViewer/
 │   └── Sources/ViewerUI the screens, no app shell and no RawBoy engine code:
 │       AppModel, Trace, ViewerHost (what the host gives it), ViewerSettingsStore, ViewerCommands (menus),
 │       Browser/ Viewer/ Panels/ Culling/ Compare/ Help/ Settings/ Theme/
+├── web/                 @rawboy/viewer (TypeScript, for the Windows port): host interfaces so far
 ├── branding/  docs/  tools/   (icon source, releasing guide and notes, smoke tests, release, icons, tokens check)
 ├── PLAN.md  CLAUDE.md  README.md  LICENSE  appcast.xml (the update feed)
 ```

@@ -1,0 +1,37 @@
+{
+  "name": "@rawboy/viewer",
+  "version": "0.7.0",
+  "private": true,
+  "description": "RawBoy Viewer for web views: the host interfaces and, later, the photo logic and screens",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    "./host": "./dist/host/index.js",
+    "./host/contract": "./dist/host/contract.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "vitest": ">=5"
+  },
+  "peerDependenciesMeta": {
+    "vitest": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@vitest/browser-playwright": "5.1.2",
+    "playwright": "1.66.1",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}
