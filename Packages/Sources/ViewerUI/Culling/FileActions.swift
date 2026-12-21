@@ -39,6 +39,7 @@ extension AppModel {
         case .share: share(ids, folder)
         case .sendToAuto(let how): sendToAuto(ids.map { folder.appendingPathComponent($0) }, as: how)
         case .sendToVideo: sendToVideo(ids.map { folder.appendingPathComponent($0) })
+        case .sendToPacker: sendToPacker(ids.map { folder.appendingPathComponent($0) })
         case .sendTo(let path): send(ids.map { folder.appendingPathComponent($0) }, to: URL(fileURLWithPath: path))
         }
     }
@@ -606,6 +607,29 @@ extension AppModel {
                 try await ViewerHost.handOff.sendToVideo(videos)
                 let what = videos.count == 1 ? videos[0].lastPathComponent : "\(videos.count) videos"
                 say("Sent \(what) to RawBoy Video")
+            } catch {
+                say("Couldn't open RawBoy Desktop")
+            }
+        }
+    }
+
+    /// Adds the raws among [urls] to RawBoy Desktop's Packer; other files are left out. Folders go as they are: the
+    /// Packer takes the raws in them (and in their subfolders).
+    func sendToPacker(_ urls: [URL], folders: Bool = false) {
+        let raws = urls.filter { folders || PhotoFileType(fileName: $0.lastPathComponent) == .raw }
+        guard !raws.isEmpty else {
+            say("No raws selected")
+            return
+        }
+        guard ViewerHost.handOff.canSendToPacker else {
+            say("RawBoy Desktop isn't installed")
+            return
+        }
+        Task { @MainActor in
+            do {
+                try await ViewerHost.handOff.sendToPacker(raws)
+                let what = raws.count == 1 && !folders ? raws[0].lastPathComponent : folders ? "the folder" : "\(raws.count) raws"
+                say("Sent \(what) to RawBoy Packer")
             } catch {
                 say("Couldn't open RawBoy Desktop")
             }
