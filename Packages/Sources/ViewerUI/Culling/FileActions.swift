@@ -628,7 +628,12 @@ extension AppModel {
         Task { @MainActor in
             do {
                 try await ViewerHost.handOff.sendToPacker(raws)
-                let what = raws.count == 1 && !folders ? raws[0].lastPathComponent : folders ? "the folder" : "\(raws.count) raws"
+                let what: String
+                if folders {
+                    what = "the folder"
+                } else {
+                    what = raws.count == 1 ? raws[0].lastPathComponent : "\(raws.count) raws"
+                }
                 say("Sent \(what) to RawBoy Packer")
             } catch {
                 say("Couldn't open RawBoy Desktop")
