@@ -49,10 +49,10 @@ jobs:
           # the Android app and the web package. Swift, project.yml, resources, Package files, tools/ and workflows all build.
           app=false; android=false; workflows=false; web=false
           echo "$files" | grep -Evq '^(docs/|branding/|android/|web/|.*\.md$|LICENSE$|appcast\.xml$|\.gitignore$)' && app=true
-          # The Android app shares the conformance fixtures with the Swift tests.
+          # The Android app and the web package share the conformance fixtures with the Swift tests.
           echo "$files" | grep -Eq '^(android/|Packages/Tests/RawBoyBrowseKitTests/Fixtures/|\.github/workflows/ci\.yml$)' && android=true
           echo "$files" | grep -Eq '^(\.github/|tools/ci/)' && workflows=true
-          echo "$files" | grep -Eq '^(web/|\.github/workflows/ci\.yml$)' && web=true
+          echo "$files" | grep -Eq '^(web/|Packages/Tests/RawBoyBrowseKitTests/Fixtures/|\.github/workflows/ci\.yml$)' && web=true
           echo "app=$app android=$android workflows=$workflows web=$web"
           out "$app" "$android" "$workflows" "$web"
 
@@ -199,6 +199,10 @@ jobs:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           echo "Results: $RESULTS"
-          case " $RESULTS " in
-            *" failure "*|*" cancelled "*) exit 1 ;;
-          esac
+          # Anything but these two fails: a job that never got a runner ends as "abandoned", not "cancelled".
+          for result in $RESULTS; do
+            case "$result" in
+              success|skipped) ;;
+              *) exit 1 ;;
+            esac
+          done
