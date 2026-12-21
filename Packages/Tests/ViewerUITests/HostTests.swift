@@ -31,6 +31,10 @@ struct HostTests {
         var editor: (name: String, url: URL?) { ("Pro", URL(fileURLWithPath: "/Apps/Pro.app")) }
         var canSendToAuto: Bool { true }
         var canSendToVideo: Bool { true }
+        var canSendToPacker: Bool { true }
+        func sendToPacker(_ urls: [URL]) async throws {
+            sent.values["raws"] = urls.map(\.lastPathComponent)
+        }
         func sendToVideo(_ urls: [URL]) async throws {
             sent.values["videos"] = urls.map(\.lastPathComponent)
         }
@@ -115,6 +119,17 @@ struct HostTests {
             ["/p/a.DNG", "/p/b.mov", "/p/c.MP4"].map { URL(fileURLWithPath: $0) })
         try await Task.sleep(for: .milliseconds(300))
         #expect(sent.values["videos"] as? [String] == ["b.mov", "c.MP4"])
+    }
+
+    @Test func onlyRawsAreSentToTheHostsPacker() async throws {
+        let sent = Memory()
+        let old = ViewerHost.handOff
+        ViewerHost.handOff = RecordingHandOff(sent: sent)
+        defer { ViewerHost.handOff = old }
+        let app = withStore(Memory()) { AppModel() }
+        app.sendToPacker(["/p/a.RAF", "/p/b.jpg", "/p/c.mov", "/p/d.ARW"].map { URL(fileURLWithPath: $0) })
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(sent.values["raws"] as? [String] == ["a.RAF", "d.ARW"])
     }
 
     @Test func theEditorKeyOpensThePhotoInTheHostsOwnEditor() async throws {

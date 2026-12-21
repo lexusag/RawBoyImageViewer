@@ -9,6 +9,8 @@ public enum FileAction: Equatable, Sendable {
     case sendToAuto(AutoImport?)
     /// Add the videos to the timeline of RawBoy Desktop's Video mode.
     case sendToVideo
+    /// Add the raws to RawBoy Desktop's Packer.
+    case sendToPacker
 }
 
 /// The link RawBoy Desktop's Video mode takes clips from: `rawboy-desktop://video?path=/a/b.mov&path=…`.

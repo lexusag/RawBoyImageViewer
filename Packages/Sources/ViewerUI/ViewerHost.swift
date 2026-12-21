@@ -37,6 +37,10 @@ public protocol PhotoHandOff {
     var canSendToVideo: Bool { get }
     /// Adds the video files [urls] as clips to the end of RawBoy Video's timeline; throws when it can't be opened.
     func sendToVideo(_ urls: [URL]) async throws
+    /// Whether "Send to RawBoy Packer" can be offered.
+    var canSendToPacker: Bool { get }
+    /// Adds the raw files and folders [urls] to RawBoy Packer's list (a folder's raws, subfolders included); throws when it can't be opened.
+    func sendToPacker(_ urls: [URL]) async throws
     /// Opens [url] in the host's own editor and returns true; false when the host has none in-process (the viewer
     /// then opens the photo in `editor`'s app).
     func openInEditor(_ url: URL) async -> Bool
@@ -45,6 +49,8 @@ public protocol PhotoHandOff {
 extension PhotoHandOff {
     public var canSendToVideo: Bool { false }
     public func sendToVideo(_ urls: [URL]) async throws {}
+    public var canSendToPacker: Bool { false }
+    public func sendToPacker(_ urls: [URL]) async throws {}
     public func openInEditor(_ url: URL) async -> Bool { false }
 }
 
