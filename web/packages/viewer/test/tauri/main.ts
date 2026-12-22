@@ -90,6 +90,13 @@ test('shared memory is given back', async () => {
   const more = async () => (await invoke<number>('memory_in_use')) - before;
   await expect.poll(async () => (await more()) < 1024, { timeout: 5000 }).toBe(true);
   await report(`     after 400 times 64 MB, ${Math.round(await more())} MB more in use`);
+  // What a page that only forgets them costs: the collector frees them when it likes.
+  let most = 0;
+  for (let i = 0; i < 60; i++) {
+    await shared.take((await share(64 << 20)).bytes);
+    most = Math.max(most, await more());
+  }
+  await report(`     60 times 64 MB without release: up to ${Math.round(most)} MB more in use, ${Math.round(await more())} at the end`);
   await expect(share(0)).rejects.toMatchObject({ code: 'invalid' });
 });
 

@@ -45,8 +45,7 @@ export class SharedBuffers {
   }
 
   /**
-   * Frees the memory now rather than when it is collected, which can take long: to the page it looks like a few bytes.
-   * [buffer] is empty afterwards.
+   * Frees the memory now rather than when [buffer] is collected. It is empty afterwards.
    */
   release(buffer: ArrayBuffer): void {
     this.webview.releaseBuffer(buffer);
