@@ -7,11 +7,18 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
- * A crop as RawBoy keeps it: edges as fractions (0..1) of the rotated frame. A port of RawBoyBrowseKit's
+ * A crop as RawBoy keeps it: edges as fractions (0..1) of the rotated frame. RawBoy's Extend canvas puts edges outside
+ * the photo (below 0, above 1): kept as they are, shown as [insideFrame]. A port of RawBoyBrowseKit's
  * `CropMath.swift` (itself RawBoy's `CropMath.ts`): keep them in step.
  */
 data class CropRect(val left: Double, val top: Double, val right: Double, val bottom: Double) {
-    val isFull: Boolean get() = left <= 0 && top <= 0 && right >= 1 && bottom >= 1
+    /** Exactly the photo: a crop reaching past it is an edit too. */
+    val isFull: Boolean get() = left == 0.0 && top == 0.0 && right == 1.0 && bottom == 1.0
+
+    /** The part of the crop on the photo, which is all a viewer can show. */
+    val insideFrame: CropRect
+        get() = CropRect(max(left, 0.0), max(top, 0.0), min(right, 1.0), min(bottom, 1.0))
+            .takeIf { it.width > 0 && it.height > 0 } ?: FULL
     val width: Double get() = right - left
     val height: Double get() = bottom - top
 
@@ -72,6 +79,17 @@ object CropMath {
 
     /** The crop after mirroring the picture left-right. */
     fun mirror(r: CropRect): CropRect = CropRect(1 - r.right, r.top, 1 - r.left, r.bottom)
+
+    /** The crop to keep when the crop tool, which shows [stored] inside the frame, ends with [crop] after turning the
+     *  photo by [quarterTurns]: [stored] turned along when the tool left it alone, so an extended canvas survives. */
+    fun afterTool(crop: CropRect, stored: CropRect, quarterTurns: Int = 0): CropRect {
+        val turned = rotate(stored, quarterTurns)
+        val shown = turned.insideFrame
+        fun same(a: Double, b: Double) = abs(a - b) < 1e-6
+        val untouched = same(crop.left, shown.left) && same(crop.top, shown.top) &&
+            same(crop.right, shown.right) && same(crop.bottom, shown.bottom)
+        return if (untouched) turned else crop
+    }
 
     /** [r] reshaped to [ratio] (width / height in pixels) with about the same area, around the same centre, inside
      *  the frame. Null ratio = free: [r] unchanged. */
@@ -216,14 +234,15 @@ object DevelopEdits {
      *  keys are edited, in the text: every other key keeps its bytes, order and number formatting. */
     fun write(json: String?, geometry: DevelopGeometry): String? {
         val c = geometry.crop
+        fun edge(v: Double, unset: String) = tidy(v).takeUnless { it == unset }
         val wanted: List<Pair<String, String?>> = listOf(
             "rotation" to if (geometry.rotation == 0) null else geometry.rotation.toString(),
             "flipHorizontal" to if (geometry.mirrored) "true" else null,
             "flipVertical" to null,
-            "cropLeft" to if (c.isFull || c.left <= 0) null else tidy(c.left),
-            "cropTop" to if (c.isFull || c.top <= 0) null else tidy(c.top),
-            "cropRight" to if (c.isFull || c.right >= 1) null else tidy(c.right),
-            "cropBottom" to if (c.isFull || c.bottom >= 1) null else tidy(c.bottom),
+            "cropLeft" to edge(c.left, "0"),
+            "cropTop" to edge(c.top, "0"),
+            "cropRight" to edge(c.right, "1"),
+            "cropBottom" to edge(c.bottom, "1"),
         )
         if (json == null || values(json) == null) return fresh(wanted)
         var text: String = json

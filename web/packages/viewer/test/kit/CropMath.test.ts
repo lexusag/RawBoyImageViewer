@@ -32,6 +32,21 @@ test('aspects', () => {
   expect(CropMath.withAspect(small, null, frame)).toBe(small);
 });
 
+test('an extended canvas is kept, and shown inside the photo', () => {
+  const extended = { left: -0.1, top: 0, right: 0.8, bottom: 1.2 };
+  expect(CropRect.insideFrame(extended)).toEqual({ left: 0, top: 0, right: 0.8, bottom: 1 });
+  const wider = { left: -0.1, top: -0.1, right: 1.1, bottom: 1.1 };
+  expect([CropRect.isFull(wider), CropRect.isFull(CropRect.insideFrame(wider))]).toEqual([false, true]);
+  expect(CropRect.insideFrame({ left: 1.1, top: 0, right: 1.2, bottom: 1 })).toEqual(CropRect.full);
+  // The crop tool left it alone, turned it only, or changed it.
+  expect(CropMath.afterTool(CropRect.insideFrame(extended), extended)).toEqual(extended);
+  const turned = CropMath.rotate(extended, 1);
+  expect(CropMath.afterTool(CropRect.insideFrame(turned), extended, 1)).toEqual(turned);
+  const changed = { left: 0.2, top: 0, right: 0.8, bottom: 1 };
+  expect(CropMath.afterTool(changed, extended)).toBe(changed);
+  expect(CropMath.afterTool(CropRect.full, extended)).toEqual(CropRect.full);
+});
+
 test('dragging', () => {
   const square = CropMath.withAspect(CropRect.full, 1, frame);
   expect(shape(square)).toBeCloseTo(1, 6);

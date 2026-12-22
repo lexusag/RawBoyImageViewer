@@ -1,4 +1,5 @@
-/// A crop as RawBoy keeps it: edges as fractions (0...1) of the rotated (and, in RawBoy, straightened) frame.
+/// A crop as RawBoy keeps it: edges as fractions (0...1) of the rotated (and, in RawBoy, straightened) frame. RawBoy's
+/// Extend canvas puts edges outside the photo (below 0, above 1): kept as they are, shown as `insideFrame`.
 /// A port of RawBoy's `CropMath.ts` (the parts a viewer needs): keep the two in step.
 public struct CropRect: Equatable, Hashable, Sendable {
     public var left: Double
@@ -15,7 +16,15 @@ public struct CropRect: Equatable, Hashable, Sendable {
 
     public static let full = CropRect(left: 0, top: 0, right: 1, bottom: 1)
 
-    public var isFull: Bool { left <= 0 && top <= 0 && right >= 1 && bottom >= 1 }
+    /// Exactly the photo: a crop reaching past it is an edit too.
+    public var isFull: Bool { self == .full }
+
+    /// The part of the crop on the photo, which is all a viewer can show.
+    public var insideFrame: CropRect {
+        let r = CropRect(left: max(left, 0), top: max(top, 0), right: min(right, 1), bottom: min(bottom, 1))
+        return r.width > 0 && r.height > 0 ? r : .full
+    }
+
     public var width: Double { right - left }
     public var height: Double { bottom - top }
 }
@@ -85,6 +94,18 @@ public enum CropMath {
     /// The crop after mirroring the picture left-right.
     public static func mirror(_ r: CropRect) -> CropRect {
         CropRect(left: 1 - r.right, top: r.top, right: 1 - r.left, bottom: r.bottom)
+    }
+
+    /// The crop to keep when the crop tool, which shows [stored] inside the frame, ends with [crop] after turning the
+    /// photo by [quarterTurns]: [stored] turned along when the tool left it alone, so an extended canvas survives.
+    public static func afterTool(_ crop: CropRect, stored: CropRect, quarterTurns: Int = 0) -> CropRect {
+        let turned = rotate(stored, quarterTurns: quarterTurns)
+        let shown = turned.insideFrame
+        func same(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-6 }
+        let untouched =
+            same(crop.left, shown.left) && same(crop.top, shown.top) && same(crop.right, shown.right)
+            && same(crop.bottom, shown.bottom)
+        return untouched ? turned : crop
     }
 
     /// [r] reshaped to [ratio] (width / height in pixels) with about the same area, around the same centre, inside the

@@ -127,6 +127,33 @@ class DevelopEditsTest {
     }
 
     @Test
+    fun anExtendedCanvasSurvivesAWriteAndTheDatabase() {
+        for (crop in listOf(
+            """"cropLeft":-0.1,"cropRight":0.8""",
+            """"cropLeft":-0.1,"cropTop":-0.2,"cropRight":1.1,"cropBottom":1.2""",
+        )) {
+            val json = """{"format":"rawboy-edit","version":1,"values":{"exposure":0.7,$crop}}"""
+            val g = DevelopEdits.geometry(json)!!
+            assertEquals(json, DevelopEdits.write(json, g))
+            assertEquals(g.crop, CropRect.decode(g.crop.encode()))
+        }
+    }
+
+    @Test
+    fun anExtendedCanvasIsShownInsideThePhotoAndKeptByTheTool() {
+        val extended = CropRect(-0.1, 0.0, 0.8, 1.2)
+        assertEquals(CropRect(0.0, 0.0, 0.8, 1.0), extended.insideFrame)
+        assertTrue(CropRect(-0.1, -0.1, 1.1, 1.1).insideFrame.isFull)
+        assertTrue(CropRect(1.1, 0.0, 1.2, 1.0).insideFrame.isFull)
+        assertEquals(extended, CropMath.afterTool(extended.insideFrame, extended))
+        val turned = CropMath.rotate(extended, 1)
+        assertEquals(turned, CropMath.afterTool(turned.insideFrame, extended, 1))
+        val new = CropRect(0.2, 0.0, 0.8, 1.0)
+        assertEquals(new, CropMath.afterTool(new, extended))
+        assertEquals(CropRect.FULL, CropMath.afterTool(CropRect.FULL, extended))
+    }
+
+    @Test
     fun noEditsLeftMeansNoJson() {
         assertNull(DevelopEdits.write(null, DevelopGeometry()))
         assertNull(DevelopEdits.write("""{"format":"rawboy-edit","version":1,"values":{"rotation":2}}""", DevelopGeometry()))

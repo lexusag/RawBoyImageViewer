@@ -55,14 +55,15 @@ public enum DevelopEdits {
     /// number formatting, as a RawBoy web write has them.
     public static func write(_ json: String?, _ geometry: DevelopGeometry) -> String? {
         let c = geometry.crop
+        func edge(_ v: Double, unset: String) -> String? { tidy(v) == unset ? nil : tidy(v) }
         let wanted: [(key: String, raw: String?)] = [
             ("rotation", geometry.rotation == 0 ? nil : String(geometry.rotation)),
             ("flipHorizontal", geometry.mirrored ? "true" : nil),
             ("flipVertical", nil),
-            ("cropLeft", c.isFull || c.left <= 0 ? nil : tidy(c.left)),
-            ("cropTop", c.isFull || c.top <= 0 ? nil : tidy(c.top)),
-            ("cropRight", c.isFull || c.right >= 1 ? nil : tidy(c.right)),
-            ("cropBottom", c.isFull || c.bottom >= 1 ? nil : tidy(c.bottom)),
+            ("cropLeft", edge(c.left, unset: "0")),
+            ("cropTop", edge(c.top, unset: "0")),
+            ("cropRight", edge(c.right, unset: "1")),
+            ("cropBottom", edge(c.bottom, unset: "1")),
         ]
         guard var text = json, values(text) != nil else { return fresh(wanted) }
         for (key, raw) in wanted {

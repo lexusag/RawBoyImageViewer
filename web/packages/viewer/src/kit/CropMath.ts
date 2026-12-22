@@ -1,6 +1,9 @@
 import { clamp, type Point2D, type Size2D } from './Geometry.ts';
 
-/** A crop as RawBoy keeps it: edges as fractions (0 to 1) of the rotated (and, in RawBoy, straightened) frame. */
+/**
+ * A crop as RawBoy keeps it: edges as fractions (0 to 1) of the rotated (and, in RawBoy, straightened) frame. RawBoy's Extend
+ * canvas puts edges outside the photo (below 0, above 1): kept as they are, shown as `CropRect.insideFrame`.
+ */
 export interface CropRect {
   readonly left: number;
   readonly top: number;
@@ -10,7 +13,13 @@ export interface CropRect {
 
 export const CropRect = {
   full: { left: 0, top: 0, right: 1, bottom: 1 } as CropRect,
-  isFull: (r: CropRect): boolean => r.left <= 0 && r.top <= 0 && r.right >= 1 && r.bottom >= 1,
+  /** Exactly the photo: a crop reaching past it is an edit too. */
+  isFull: (r: CropRect): boolean => r.left === 0 && r.top === 0 && r.right === 1 && r.bottom === 1,
+  /** The part of the crop on the photo, which is all a viewer can show. */
+  insideFrame(r: CropRect): CropRect {
+    const inside = { left: Math.max(r.left, 0), top: Math.max(r.top, 0), right: Math.min(r.right, 1), bottom: Math.min(r.bottom, 1) };
+    return inside.right > inside.left && inside.bottom > inside.top ? inside : CropRect.full;
+  },
   width: (r: CropRect): number => r.right - r.left,
   height: (r: CropRect): number => r.bottom - r.top,
 };
@@ -64,6 +73,17 @@ function rotate(crop: CropRect, quarterTurns: number): CropRect {
 
 /** The crop after mirroring the picture left-right. */
 const mirror = (r: CropRect): CropRect => ({ ...r, left: 1 - r.right, right: 1 - r.left });
+
+/**
+ * The crop to keep when the crop tool, which shows [stored] inside the frame, ends with [crop] after turning the photo by
+ * [quarterTurns]: [stored] turned along when the tool left it alone, so an extended canvas survives.
+ */
+function afterTool(crop: CropRect, stored: CropRect, quarterTurns = 0): CropRect {
+  const turned = rotate(stored, quarterTurns);
+  const shown = CropRect.insideFrame(turned);
+  const untouched = (['left', 'top', 'right', 'bottom'] as const).every((edge) => Math.abs(crop[edge] - shown[edge]) < 1e-6);
+  return untouched ? turned : crop;
+}
 
 /**
  * [r] reshaped to [ratio] (width / height in pixels) with about the same area, around the same centre, inside the frame.
@@ -153,4 +173,4 @@ function handle(r: CropRect, at: Point2D, tolerance: Point2D): CropHandle | null
   return 'move';
 }
 
-export const CropMath = { minPixels: MIN_PIXELS, rotate, mirror, withAspect, drag, handle };
+export const CropMath = { minPixels: MIN_PIXELS, rotate, mirror, afterTool, withAspect, drag, handle };

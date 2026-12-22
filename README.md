@@ -72,6 +72,7 @@ you chose. Esc, G or Return go back to the browser on it.
 
 **Crops** are kept in the sidecar the way RawBoy keeps them (`rawboy:Develop`), with RawBoy's own turn: RawBoy opens
 the photo cropped the same way when its "Edits in sidecars" is on. Thumbnails and exports are cropped too.
+Where RawBoy extended the canvas past the photo, only the photo itself is shown and exported; RawBoy keeps its extension.
 
 The open folder is watched: photos added or removed by other apps, and ratings changed in darktable or RawBoy Web,
 show up by themselves (⌘R reloads by hand).
