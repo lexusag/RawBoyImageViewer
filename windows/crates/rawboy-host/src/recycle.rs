@@ -1,13 +1,13 @@
 use std::fs;
 use std::sync::{Arc, Mutex};
 
-use windows::core::{implement, Ref, HRESULT, HSTRING, PCWSTR};
+use windows::core::{implement, Ref, HRESULT, PCWSTR};
 use windows::Win32::Foundation::E_ABORT;
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
 use windows::Win32::UI::Shell::*;
 
 use crate::change::held_or;
-use crate::com::{on_shell_thread, take_string};
+use crate::com::{on_shell_thread, shell_path, take_string};
 use crate::path::same_name;
 use crate::{move_to, stat, ErrorCode, HostError, HostPath, Result};
 
@@ -120,18 +120,12 @@ fn perform(paths: &[HostPath], outcomes: &[Outcome]) -> windows::core::Result<()
     }
 }
 
-/// The shell takes only plain paths, and tidies them: "a.jpg." would find "a.jpg".
 fn find(path: &HostPath) -> Result<IShellItem> {
     stat(path)?;
     if path.is_top() {
         return Err(HostError::new(ErrorCode::Denied, format!("{path} can't be deleted")));
     }
-    if path.parts().any(|n| n.ends_with(['.', ' '])) {
-        let message = format!("The Recycle Bin can't take names that end in a dot or a space: {path}");
-        return Err(HostError::new(ErrorCode::Unsupported, message));
-    }
-    unsafe { SHCreateItemFromParsingName(&HSTRING::from(path.to_string()), None) }
-        .map_err(|e| HostError::windows(&e, path))
+    unsafe { SHCreateItemFromParsingName(&shell_path(path)?, None) }.map_err(|e| HostError::windows(&e, path))
 }
 
 /// Hears from the shell about one path.

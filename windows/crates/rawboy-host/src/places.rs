@@ -20,6 +20,7 @@ use crate::{list_folder, stat, EntryKind, HostPath};
 
 /// `PlaceKind` in `FileHost.ts`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "tauri", derive(serde::Serialize), serde(rename_all = "camelCase"))]
 pub enum PlaceKind {
     Home,
     Pictures,
@@ -32,6 +33,7 @@ pub enum PlaceKind {
 
 /// Somewhere to start browsing from.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "tauri", derive(serde::Serialize), serde(rename_all = "camelCase"))]
 pub struct Place {
     pub kind: PlaceKind,
     /// As Windows calls it, in its language.

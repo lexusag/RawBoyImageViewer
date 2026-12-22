@@ -1,0 +1,16 @@
+[package]
+name = "rawboy-host-contract"
+version = "0.1.0"
+description = "Runs the FileHost contract in a real Tauri window (CI only)"
+edition = "2021"
+rust-version = "1.88"
+license = "MIT"
+publish = false
+
+[build-dependencies]
+tauri-build = "2"
+
+[target.'cfg(windows)'.dependencies]
+rawboy-host = { path = "../crates/rawboy-host", features = ["tauri"] }
+tauri = { version = "2", features = ["custom-protocol"] }
+tempfile = "3"
