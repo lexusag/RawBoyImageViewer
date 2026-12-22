@@ -29,8 +29,9 @@ future **RawBoy desktop** can reuse it as its browser, the way RawBoy Web has a 
 
 ## 1. Design system (shared with RawBoy)
 
-The viewer uses RawBoy's tokens unchanged, in `RawBoyBrowseKit/DesignTokens.swift`. `tools/check-design-tokens.sh`
-compares them with RawBoy's `DESIGN.md` front matter, so the two can't drift apart.
+The viewer uses RawBoy's tokens unchanged, in `RawBoyBrowseKit/DesignTokens.swift` and the web package's
+`src/kit/DesignTokens.ts`. `tools/check-design-tokens.sh` compares them with RawBoy's `DESIGN.md` front matter, so they
+can't drift apart.
 
 | Token | Value | Use in the viewer |
 |---|---|---|
