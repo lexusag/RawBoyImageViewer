@@ -251,7 +251,7 @@ RawBoyImageViewer/
 │       AppModel, Trace, ViewerHost (what the host gives it), ViewerSettingsStore, ViewerCommands (menus),
 │       Browser/ Viewer/ Panels/ Culling/ Compare/ Help/ Settings/ Theme/
 ├── web/                 @rawboy/viewer (TypeScript, for the Windows port): host interfaces so far
-├── windows/             rawboy-host (Rust): files, folders and places on Windows, behind the web package's FileHost
+├── windows/             rawboy-host (Rust): files, places and the Recycle Bin on Windows, behind the web package's FileHost
 ├── branding/  docs/  tools/   (icon source, releasing guide and notes, smoke tests, release, icons, tokens check)
 ├── PLAN.md  CLAUDE.md  README.md  LICENSE  appcast.xml (the update feed)
 ```

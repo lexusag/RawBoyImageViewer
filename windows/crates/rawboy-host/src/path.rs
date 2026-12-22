@@ -1,6 +1,7 @@
 use std::fmt;
 
 use windows::core::HSTRING;
+use windows::Win32::Globalization::{CompareStringOrdinal, CSTR_EQUAL};
 
 use crate::{ErrorCode, HostError, Result};
 
@@ -58,6 +59,40 @@ impl HostPath {
         self.names.is_empty()
     }
 
+    /// The file or folder's own name; `None` for a top.
+    pub(crate) fn name(&self) -> Option<&str> {
+        self.names.last().map(String::as_str)
+    }
+
+    /// [name] in the same folder. Only for a path that isn't a top.
+    pub(crate) fn beside(&self, name: &str) -> Self {
+        let mut names = self.names.clone();
+        names.pop();
+        names.push(name.to_string());
+        Self { top: self.top.clone(), names }
+    }
+
+    pub(crate) fn child(&self, name: &str) -> Self {
+        let mut names = self.names.clone();
+        names.push(name.to_string());
+        Self { top: self.top.clone(), names }
+    }
+
+    /// The top's name without a drive's separator, then each folder's and the file's own.
+    pub(crate) fn parts(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(self.top.as_str()).chain(self.names.iter().map(String::as_str))
+    }
+
+    /// Whether this is [other], written in the same or another case.
+    pub(crate) fn is_same(&self, other: &Self) -> bool {
+        self.names.len() == other.names.len() && self.is_within(other)
+    }
+
+    /// Whether this is [folder] or anything below it.
+    pub(crate) fn is_within(&self, folder: &Self) -> bool {
+        self.names.len() >= folder.names.len() && self.parts().zip(folder.parts()).all(|(a, b)| same_name(a, b))
+    }
+
     /// For Windows' own functions.
     pub(crate) fn verbatim(&self) -> HSTRING {
         let top = match self.top.strip_prefix(r"\\") {
@@ -83,6 +118,12 @@ impl fmt::Display for HostPath {
         }
         self.names.iter().try_for_each(|n| write!(f, "\\{n}"))
     }
+}
+
+/// As the file system compares names: by its own table of capitals, not a language's.
+pub(crate) fn same_name(a: &str, b: &str) -> bool {
+    let wide = |s: &str| s.encode_utf16().collect::<Vec<u16>>();
+    unsafe { CompareStringOrdinal(&wide(a), &wide(b), true) == CSTR_EQUAL }
 }
 
 fn is_name(name: &str) -> bool {
@@ -113,6 +154,16 @@ mod tests {
         let children = |p| HostPath::parse(p).unwrap().verbatim_children().to_string_lossy();
         assert_eq!(children(r"C:\"), r"\\?\C:\*");
         assert_eq!(children(r"C:\Photos"), r"\\?\C:\Photos\*");
+    }
+
+    #[test]
+    fn compares_paths_as_windows_does() {
+        let path = |p| HostPath::parse(p).unwrap();
+        assert!(path(r"C:\Фото\É.jpg").is_same(&path(r"c:\фото\é.JPG")));
+        assert!(!path(r"C:\a").is_same(&path(r"D:\a")));
+        assert!(!path(r"C:\a\b").is_same(&path(r"C:\a")));
+        assert!(path(r"C:\a\b").is_within(&path(r"C:\A")) && path(r"C:\a").is_within(&path(r"C:\")));
+        assert!(!path(r"C:\ab").is_within(&path(r"C:\a")) && !path(r"C:\a").is_within(&path(r"C:\a\b")));
     }
 
     #[test]

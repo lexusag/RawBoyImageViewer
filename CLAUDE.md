@@ -138,11 +138,16 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
   - Releases: `release.yml`'s `web` job attaches the built package, `rawboy-viewer-<version>.tgz`, to each `v…` release, with the
     tag's version. RawBoy pins it (`web/viewer-source.sh` there), so a file that is out is never replaced.
 - `windows/` (Cargo workspace, MIT): the Rust side of the Windows port. `crates/rawboy-host` does for Windows what `FileHost`
-  asks for, with its names and error codes: `list_folder`, `stat`, `read_file`, `read_range`, `places`. It is empty on other
-  systems.
+  asks for, with its names and error codes: `list_folder`, `stat`, `read_file`, `read_range`, `places`, `write_file_atomic`,
+  `move_to`, `copy`, `make_folder`, `recycle`, `restore`. It is empty on other systems.
   - Listing and `stat` open no file (`FindFirstFileExW`, `GetFileAttributesExW`; only a link's target, for its size); online-only comes from the attributes.
   - Every path goes through `HostPath`, which refuses relative and device paths and passes Windows the `\\?\` form (long paths).
-  - `list_folder` returns everything; what is a photo is the Kit's decision, so there is no list of file types in Rust.
+  - `list_folder` returns everything; what is a photo is the Kit's decision, so there is no list of file types in Rust. Names for
+    copies and `_bin` ("one suffix per photo") are the Kit's too.
+  - Writes and copies go under a temporary name (`.rawboy-….tmp`) in the same folder, then take the real one in one step. A
+    file open elsewhere is tried again for half a second, then `busy` (Windows itself says "access denied" for a rename).
+  - `recycle` relies on `PreDeleteItem`'s flags: without `TSF_DELETE_RECYCLE_IF_POSSIBLE` the shell is about to delete for good,
+    so the call refuses (`noRecycleBin`). Never drop that check. `restore` moves the `$R…` file back and removes its `$I…`.
 
 ## Testing
 
@@ -152,7 +157,9 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
 - `windows/`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` on Windows (CI's `windows` job).
   Elsewhere: clippy with `--target x86_64-pc-windows-msvc` (no linker needed), and the tests with `x86_64-pc-windows-gnu` (MinGW)
   and `CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER=wine`, with `TMPDIR` unset (Wine 9 aborts with it) and `LANG=C.UTF-8`. Wine keeps
-  no "offline" attribute and hides links, so `marks_online_only_files` and `follows_links_only_when_asked` fail there.
+  no "offline" attribute and hides links, so `marks_online_only_files` and `follows_links_only_when_asked` fail there; so do
+  `recycles_and_restores`, `renames_to_another_case` and `replaces_a_file_that_allows_it_while_open` (Wine has no real Recycle Bin
+  and older renaming).
 
 - **Two manifests.** `Packages/Package.swift` is the Viewer app's package (the Xcode project and `swift test --package-path
   Packages` use it); `Package.swift` at the repository root declares the same libraries from `Packages/` (`path:`) because
