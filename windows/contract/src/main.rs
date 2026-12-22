@@ -3,6 +3,8 @@
 
 #[cfg(windows)]
 mod outside;
+#[cfg(windows)]
+mod shared;
 
 #[cfg(windows)]
 fn main() {
@@ -50,7 +52,10 @@ fn main() {
             finish,
             outside::start_again,
             outside::cancel_dialog,
-            outside::files_on_clipboard
+            outside::files_on_clipboard,
+            shared::share,
+            shared::share_and_drop,
+            shared::memory_in_use
         ])
         .build(generate_context!())
         .expect("the window opens")

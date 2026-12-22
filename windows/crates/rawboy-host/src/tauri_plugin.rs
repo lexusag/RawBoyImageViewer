@@ -14,6 +14,9 @@ use tauri::{command, AppHandle, Manager, Runtime, State, Webview};
 use crate::{ErrorCode, FileChange, FileStat, FolderEntry, HostError, HostPath, Place, RestoreToken, Result, Watcher};
 
 mod protocol;
+mod shared;
+
+pub use shared::{SharedBytes, SharedRef};
 
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("rawboy-host")
@@ -39,11 +42,13 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         })
         .setup(|app, _| {
             app.manage(Watchers::default());
+            app.manage(shared::Pages::default());
             Ok(())
         })
         .on_page_load(|webview, page| {
-            // A page that is gone can't stop its watchers itself.
             if page.event() == PageLoadEvent::Started {
+                webview.state::<shared::Pages>().next(webview.label());
+                // A page that is gone can't stop its watchers itself.
                 webview.state::<Watchers>().stop(|_, label| label == webview.label());
             }
         })

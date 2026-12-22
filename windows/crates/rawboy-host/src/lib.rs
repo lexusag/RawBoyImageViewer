@@ -37,5 +37,5 @@ pub use read::{read_file, read_range};
 pub use recycle::{recycle, restore, RestoreToken};
 pub use reveal::reveal;
 #[cfg(feature = "tauri")]
-pub use tauri_plugin::init;
+pub use tauri_plugin::{init, SharedBytes, SharedRef};
 pub use watch::{watch, FileChange, Watcher};
