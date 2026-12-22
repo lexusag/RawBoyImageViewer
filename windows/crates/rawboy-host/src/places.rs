@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use windows::core::{Interface, GUID, HSTRING, PCWSTR, PWSTR};
+use windows::core::{Interface, GUID, HSTRING, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, LocalFree, ERROR_SUCCESS, HANDLE, HLOCAL, MAX_PATH};
 use windows::Win32::NetworkManagement::WNet::WNetGetConnectionW;
 use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
@@ -15,6 +15,7 @@ use windows::Win32::System::WindowsProgramming::{
 use windows::Win32::UI::Shell::*;
 use windows_registry::{Key, LOCAL_MACHINE};
 
+use crate::com::{self, take_string};
 use crate::{list_folder, stat, EntryKind, HostPath};
 
 /// `PlaceKind` in `FileHost.ts`.
@@ -42,9 +43,7 @@ pub struct Place {
 ///
 /// Asks no server anything, so a network drive that is away doesn't hold it up; it is listed all the same.
 pub fn places() -> Vec<Place> {
-    // The shell's objects want a thread with a COM apartment of its own kind, whatever the caller's thread is.
-    std::thread::spawn(|| {
-        let _com = Com::start();
+    com::on_shell_thread(|| {
         // A card reader without a card must not bring up "Please insert a disk".
         let _ = unsafe { SetThreadErrorMode(SEM_FAILCRITICALERRORS, None) };
         let mut places = user_folders();
@@ -57,24 +56,7 @@ pub fn places() -> Vec<Place> {
         }
         places
     })
-    .join()
     .unwrap_or_default()
-}
-
-struct Com(bool);
-
-impl Com {
-    fn start() -> Self {
-        Self(unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) }.is_ok())
-    }
-}
-
-impl Drop for Com {
-    fn drop(&mut self) {
-        if self.0 {
-            unsafe { CoUninitialize() };
-        }
-    }
 }
 
 fn user_folders() -> Vec<Place> {
@@ -239,13 +221,6 @@ fn until_nul(text: &[u16]) -> String {
     String::from_utf16_lossy(text.split(|&c| c == 0).next().unwrap_or_default())
 }
 
-/// Reads a string the shell allocated, and frees it.
-fn take_string(text: PWSTR) -> Option<String> {
-    let read = unsafe { PCWSTR(text.0).to_string() }.ok();
-    unsafe { CoTaskMemFree(Some(text.0.cast())) };
-    read
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -312,10 +287,9 @@ mod tests {
         let shortcuts = HostPath::parse(folder.path().to_str().unwrap()).unwrap();
         // A local target: Windows would look for a server.
         let target = std::env::var("SystemRoot").unwrap();
-        let found = std::thread::spawn({
+        let found = com::on_shell_thread({
             let target = target.clone();
             move || unsafe {
-                let _com = Com::start();
                 let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).unwrap();
                 link.SetPath(&HSTRING::from(target)).unwrap();
                 let file = HSTRING::from(photos.join("target.lnk").as_path());
@@ -323,7 +297,7 @@ mod tests {
                 network_shortcuts(&shortcuts)
             }
         });
-        let found = found.join().unwrap();
+        let found = found.unwrap();
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!((found[0].kind, found[0].name.as_str()), (PlaceKind::Network, "photos on nas"));
         assert!(found[0].path.eq_ignore_ascii_case(&target), "{found:?}");

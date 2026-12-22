@@ -4,7 +4,7 @@ use std::os::windows::fs::MetadataExt;
 use windows::core::HSTRING;
 use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_NO_MORE_FILES, FILETIME, HANDLE};
 use windows::Win32::Storage::FileSystem::*;
-use windows::Win32::System::SystemServices::IO_REPARSE_TAG_SYMLINK;
+use windows::Win32::System::SystemServices::{IO_REPARSE_TAG_MOUNT_POINT, IO_REPARSE_TAG_SYMLINK};
 
 use crate::{ErrorCode, HostError, HostPath, Result};
 
@@ -41,6 +41,11 @@ pub struct FileStat {
 
 /// Everything in [folder], hidden things too, in no particular order.
 pub fn list_folder(folder: &HostPath) -> Result<Vec<FolderEntry>> {
+    Ok(list_attributes(folder)?.into_iter().map(|(entry, _)| entry).collect())
+}
+
+/// [list_folder], with whether each is a link to somewhere else.
+pub(crate) fn list_attributes(folder: &HostPath) -> Result<Vec<(FolderEntry, bool)>> {
     let mut data = WIN32_FIND_DATAW::default();
     let find = match find_first(&folder.verbatim_children(), &mut data) {
         Ok(find) => find,
@@ -55,7 +60,7 @@ pub fn list_folder(folder: &HostPath) -> Result<Vec<FolderEntry>> {
     };
     let mut entries = Vec::new();
     loop {
-        entries.extend(entry(&data));
+        entries.extend(entry(&data).map(|e| (e, tag(&data).is_some_and(is_link_tag))));
         if let Err(error) = unsafe { FindNextFileW(*find, &mut data) } {
             if error.code() == ERROR_NO_MORE_FILES.to_hresult() {
                 return Ok(entries);
@@ -113,6 +118,21 @@ fn describe(attributes: u32, size: u64, modified: u64) -> FileStat {
         modified: unix_ms(modified),
         online_only: !folder && attributes & recalled.0 != 0,
     }
+}
+
+/// What the folder says about [path] itself, a link's own attributes included; `None` if there is nothing. Not for a top.
+pub(crate) fn own_attributes(path: &HostPath) -> Result<Option<(FILE_FLAGS_AND_ATTRIBUTES, bool)>> {
+    let mut data = WIN32_FIND_DATAW::default();
+    match find_first(&path.verbatim(), &mut data) {
+        Ok(_) => Ok(Some((FILE_FLAGS_AND_ATTRIBUTES(data.dwFileAttributes), tag(&data).is_some_and(is_link_tag)))),
+        Err(e) if e.code() == ERROR_FILE_NOT_FOUND.to_hresult() => Ok(None),
+        Err(e) => Err(HostError::windows(&e, path)),
+    }
+}
+
+/// Symbolic links and junctions.
+fn is_link_tag(tag: u32) -> bool {
+    tag == IO_REPARSE_TAG_SYMLINK || tag == IO_REPARSE_TAG_MOUNT_POINT
 }
 
 fn is_link(name: &HSTRING) -> bool {

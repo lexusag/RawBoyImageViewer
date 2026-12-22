@@ -9,11 +9,13 @@ repository = "https://github.com/lexusag/RawBoyImageViewer"
 publish = false
 
 [target.'cfg(windows)'.dependencies]
+windows-core = "0.101"
 windows-registry = "0.101"
 
 [target.'cfg(windows)'.dependencies.windows]
 version = "0.101"
 features = [
+    "Win32_Globalization",
     "Win32_NetworkManagement_WNet",
     "Win32_Security_Authorization",
     "Win32_Storage_FileSystem",
@@ -23,6 +25,7 @@ features = [
     "Win32_System_Threading",
     "Win32_System_WindowsProgramming",
     "Win32_UI_Shell_Common",
+    "Win32_UI_Shell_PropertiesSystem",
 ]
 
 [target.'cfg(windows)'.dev-dependencies]
