@@ -225,7 +225,7 @@ jobs:
       - name: Tests
         run: cargo test --locked --workspace --all-features -- --show-output
 
-      - name: TauriFileHost keeps the contract, in a real window
+      - name: The web package's hosts in a real window (the FileHost contract, dialogs, quitting)
         run: cargo run --locked -p rawboy-host-contract
 
   # actionlint over the workflows (the release workflow runs rarely, so its mistakes otherwise surface on release day),

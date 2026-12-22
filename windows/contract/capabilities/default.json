@@ -1,6 +1,6 @@
 {
   "identifier": "default",
-  "description": "The plugin's own commands and nothing of Tauri's, as in the apps.",
+  "description": "The plugins' own commands and nothing of Tauri's, as in the apps.",
   "windows": ["main"],
-  "permissions": ["rawboy-host:default"]
+  "permissions": ["rawboy-host:default", "rawboy-shell:default"]
 }

@@ -253,7 +253,8 @@ RawBoyImageViewer/
 ├── web/                 @rawboy/viewer (TypeScript, for the Windows port): host interfaces, the photo logic, and files in
 │                        a browser tab or the Windows app (host-tauri)
 ├── windows/             rawboy-host (Rust): files, places and the Recycle Bin on Windows, behind the web package's FileHost;
-│                        also a Tauri plugin. contract/: the app that tests the two together in CI
+│                        also a Tauri plugin. rawboy-shell: window, dialogs, menu bar, quitting (ShellHost).
+│                        contract/: the app that tests both with the web package in CI
 ├── branding/  docs/  tools/   (icon source, releasing guide and notes, smoke tests, release, icons, tokens check)
 ├── PLAN.md  CLAUDE.md  README.md  LICENSE  appcast.xml (the update feed)
 ```

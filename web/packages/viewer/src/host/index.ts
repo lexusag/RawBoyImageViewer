@@ -7,4 +7,6 @@ export { HostError, type HostErrorCode } from './HostError.ts';
 export { MemoryFileHost, type MemoryOptions } from './MemoryFileHost.ts';
 export { posixPaths, windowsPaths, type PathStyle } from './paths.ts';
 export { LocalStorageSettings, type SettingsStore, type SettingValue } from './SettingsStore.ts';
-export type { Display, FileFilter, QuitQuestion, ShellHost, ShellHostCan, ShellWindows } from './ShellHost.ts';
+export type {
+  Display, FileFilter, MenuChanges, MenuEntry, QuitQuestion, ShellHost, ShellHostCan, ShellWindows,
+} from './ShellHost.ts';

@@ -40,12 +40,31 @@ export interface QuitQuestion {
   confirmLabel: string;
 }
 
+/** A line of the menu bar. An `&` in a label goes before the letter that Alt picks it with. */
+export type MenuEntry =
+  | { label: string; items: MenuEntry[] }
+  | {
+      id: string;
+      label: string;
+      /** The keys beside it, only shown: "Ctrl+O". Whoever sets the menu handles them, as all keys. */
+      keys?: string;
+      /** On unless said otherwise. */
+      enabled?: boolean;
+      /** A tick that can come and go; without it, the line has none. */
+      checked?: boolean;
+    }
+  | { separator: true };
+
+/** What changed about the menu's commands, by id. */
+export type MenuChanges = Record<string, { enabled?: boolean; checked?: boolean }>;
+
 /** What this shell can do. The methods of the rest reject with `unsupported`. */
 export interface ShellHostCan {
   pickFolder: boolean;
   copyFiles: boolean;
   share: boolean;
   progress: boolean;
+  menu: boolean;
   notify: boolean;
 }
 
@@ -70,16 +89,23 @@ export interface ShellHost {
   setProgress(fraction: number | null): Promise<void>;
   notify(title: string, body: string): Promise<void>;
 
+  /** The menu bar, in place of the one before; empty for none. [onCommand] gets the id of what was chosen. */
+  setMenu(menu: MenuEntry[], onCommand: (id: string) => void): Promise<void>;
+  updateMenu(changes: MenuChanges): Promise<void>;
+
   readonly windows: ShellWindows;
 
   /**
    * Paths to open: from the command line, "Open with", a second start of the app or a drop on the window. Those that came
    * before the first callback was set are kept for it.
+   *
+   * [options] are the command line's `--name value value`, by name; values that are files or folders are whole paths. A call
+   * may have only options.
    */
-  onOpenPaths(callback: (paths: string[]) => void): Unsubscribe;
+  onOpenPaths(callback: (paths: string[], options: Record<string, string[]>) => void): Unsubscribe;
   /**
    * Called when the app is about to close, one guard at a time. It can finish its work first (pending sidecars); the app
-   * closes when it resolves to null, and asks the user when it resolves to a question.
+   * closes when it resolves to null, and asks the user when it resolves to a question, or rejects.
    */
   confirmQuit(guard: () => Promise<QuitQuestion | null>): Unsubscribe;
 }

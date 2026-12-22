@@ -14,7 +14,9 @@
 #![cfg(windows)]
 
 mod change;
-mod com;
+/// For `rawboy-shell`.
+#[doc(hidden)]
+pub mod com;
 mod error;
 mod folder;
 mod path;
