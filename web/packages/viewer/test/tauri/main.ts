@@ -1,11 +1,12 @@
 import { invoke } from '@tauri-apps/api/core';
 import { expect, test } from 'vitest';
-import { TauriFileHost, TauriShellHost } from '../../src/host-tauri/index.ts';
+import { SharedBuffers, TauriFileHost, TauriShellHost, type SharedRef } from '../../src/host-tauri/index.ts';
 import { fileHostContract } from '../../src/host/contract.ts';
 import { runAll } from './tinyVitest.ts';
 
 const host = new TauriFileHost();
 const shell = new TauriShellHost();
+const shared = new SharedBuffers();
 const newFolder = () => invoke<string>('test_folder');
 
 fileHostContract('TauriFileHost', async () => ({ host, folder: await newFolder() }));
@@ -56,6 +57,47 @@ test('large files come through whole', async () => {
   const { url } = await host.fileUrl(path);
   const fetched = await time('fetch of its URL', fetch(url).then((r) => r.arrayBuffer()));
   expect(same(new Uint8Array(fetched))).toBe(true);
+});
+
+const share = (length: number) => invoke<{ bytes: SharedRef; ms: number }>('share', { length });
+
+test('shared memory arrives as it was written, without a copy', async () => {
+  const length = 300 << 20;
+  await share(1 << 20).then(async ({ bytes }) => shared.release(await shared.take(bytes)));
+  const { bytes, ms } = await share(length);
+  const start = performance.now();
+  const buffer = await shared.take(bytes);
+  await report(`     300 MB: ${ms.toFixed(1)} ms in the app, then ${(performance.now() - start).toFixed(1)} ms in the page`);
+  expect(buffer.byteLength).toBe(length);
+  const seen = new Uint8Array(buffer);
+  let wrong = 0;
+  for (let i = 0; i < length; i += 4093) if (seen[i] !== i % 251 || seen[i + 1] !== 0) wrong++;
+  expect(wrong).toBe(0);
+  // Writing is allowed: in read-only memory it would end the page.
+  seen[0] = 7;
+  shared.release(buffer);
+  expect(buffer.byteLength).toBe(0);
+});
+
+test('shared memory is given back', async () => {
+  const before = await invoke<number>('memory_in_use');
+  // 12.5 GB each way.
+  for (let i = 0; i < 200; i++) {
+    const { bytes } = await share(64 << 20);
+    shared.release(await shared.take(bytes));
+    await invoke('share_and_drop', { length: 64 << 20 });
+  }
+  const more = async () => (await invoke<number>('memory_in_use')) - before;
+  await expect.poll(async () => (await more()) < 1024, { timeout: 5000 }).toBe(true);
+  await report(`     after 400 times 64 MB, ${Math.round(await more())} MB more in use`);
+  // What a page that only forgets them costs: the collector frees them when it likes.
+  let most = 0;
+  for (let i = 0; i < 60; i++) {
+    await shared.take((await share(64 << 20)).bytes);
+    most = Math.max(most, await more());
+  }
+  await report(`     60 times 64 MB without release: up to ${Math.round(most)} MB more in use, ${Math.round(await more())} at the end`);
+  await expect(share(0)).rejects.toMatchObject({ code: 'invalid' });
 });
 
 test('shows a file in Explorer', async () => {

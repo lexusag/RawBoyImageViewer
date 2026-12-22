@@ -131,6 +131,7 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
     `MemoryFileHost` (tests; `windows: true` for Windows' paths and case rules; `reads` lists what was read).
   - `src/host-tauri/` (`@rawboy/viewer/host-tauri`): `TauriFileHost` and `TauriShellHost`, the Windows app's; each method is one
     command of the Tauri plugin in `windows/crates/rawboy-host` or `rawboy-shell`. Apart from `./host`, so that the website needs no `@tauri-apps/api`.
+    `SharedBuffers` takes what an app's own commands leave in shared memory (`SharedBytes`, below).
   - `contract.ts` (`@rawboy/viewer/host/contract`): the tests every `FileHost` must pass. A new rule for hosts goes there.
   - `src/kit/`: `RawBoyBrowseKit` in TypeScript, module for module (same names; an enum's functions are on a constant of its
     name, `PhotoGroups.group(names)`), with the Swift tests in `test/kit/`. A change to a Swift module needs the same change
@@ -150,6 +151,9 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
     CSP lacks `http://ipc.localhost`, Tauri falls back to JSON and writes are refused.
   - `http://rbfile.localhost/<encodeURIComponent path>` is for `<img>` and `fetch`, with ranges. Its answers need
     `Cross-Origin-Resource-Policy: cross-origin`: the pages (`tauri.localhost`) are another origin and demand it (COEP).
+  - `SharedBytes` (feature `tauri`) is memory of WebView2's that the app fills and the page reads without a copy, for decoded photos.
+    The app lets go of it as it posts it, so only the page has to release it (`SharedBuffers.release`). WebView2's objects stay on
+    the UI thread; making and posting wait for it, filling doesn't.
   - `crates/rawboy-shell` is `ShellHost`, for both apps: `rawboy_shell::add(builder)` before any other plugin, a window called
     `main`, `rawboy-shell:default`. Rust tells the page things over one channel (`Event`), kept until the page connects.
     - Closing: the page is asked, runs its guards and answers `quit`. A page that doesn't answer `closing` within 5 s hangs, and the
