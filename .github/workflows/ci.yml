@@ -18,6 +18,7 @@ jobs:
   # Decides what changed. Skipped jobs count as passing in `ci-passed`, so pull requests that only touch docs still merge
   # without waiting for a macOS runner.
   changes:
+    name: Detect changed paths
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -59,6 +60,7 @@ jobs:
   # Its own job, so a formatting slip still lets the build and tests report in the same run. Run
   # `tools/hooks/pre-commit` (or `swift format format -i -r ...`, see CLAUDE.md) before committing to never see it fail.
   lint:
+    name: Desktop (macOS) Swift format lint
     needs: changes
     if: needs.changes.outputs.app == 'true'
     runs-on: macos-26
@@ -76,6 +78,7 @@ jobs:
 
   # macos-26 and the newest Xcode, as RawBoy's desktop job, which builds these libraries as a git dependency.
   build:
+    name: Desktop (macOS) build & package tests
     needs: changes
     if: needs.changes.outputs.app == 'true'
     runs-on: macos-26
@@ -110,6 +113,7 @@ jobs:
 
   # RawBoy Viewer for Android: core conformance tests against the shared fixtures, then the app's compile and unit tests.
   android:
+    name: Android Kotlin compile & unit tests
     needs: changes
     if: needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
@@ -139,6 +143,7 @@ jobs:
   # The TypeScript package for the Windows app and RawBoy's website: type check, build and tests, some of them in the
   # runner's own Chrome (its file system can't be faked well).
   web:
+    name: Web Build & Test
     needs: changes
     if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
@@ -173,6 +178,7 @@ jobs:
   # actionlint over the workflows (the release workflow runs rarely, so its mistakes otherwise surface on release day),
   # with shellcheck at warning level for the run scripts.
   workflows:
+    name: Workflow lint
     needs: changes
     if: needs.changes.outputs.workflows == 'true'
     runs-on: ubuntu-latest
