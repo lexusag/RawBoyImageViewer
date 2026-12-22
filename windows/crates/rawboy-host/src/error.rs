@@ -6,6 +6,7 @@ pub type Result<T> = std::result::Result<T, HostError>;
 
 /// Why a call failed: `HostErrorCode` in `HostError.ts`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "tauri", derive(serde::Serialize), serde(rename_all = "camelCase"))]
 pub enum ErrorCode {
     NotFound,
     Exists,
@@ -53,6 +54,7 @@ impl ErrorCode {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "tauri", derive(serde::Serialize), serde(rename_all = "camelCase"))]
 pub struct HostError {
     pub code: ErrorCode,
     pub message: String,

@@ -55,7 +55,7 @@ jobs:
           echo "$files" | grep -Eq '^(android/|Packages/Tests/RawBoyBrowseKitTests/Fixtures/|\.github/workflows/ci\.yml$)' && android=true
           echo "$files" | grep -Eq '^(\.github/|tools/ci/)' && workflows=true
           echo "$files" | grep -Eq '^(web/|Packages/Tests/RawBoyBrowseKitTests/Fixtures/|Packages/Sources/RawBoyBrowseKit/DesignTokens\.swift$|\.github/workflows/ci\.yml$)' && web=true
-          echo "$files" | grep -Eq '^(windows/|\.github/workflows/ci\.yml$)' && windows=true
+          echo "$files" | grep -Eq '^(windows/|web/package-lock\.json$|web/packages/viewer/(src/host|test/tauri)|\.github/workflows/ci\.yml$)' && windows=true
           echo "app=$app android=$android workflows=$workflows web=$web windows=$windows"
           out "$app" "$android" "$workflows" "$web" "$windows"
 
@@ -177,13 +177,13 @@ jobs:
       - name: Tests
         run: npm test
 
-  # The Windows app's file access (Rust), over the runner's own disk: needs no web build and no app.
+  # The Windows app's file access (Rust), over the runner's own disk, then the web package's end of it in a real window.
   windows:
     name: Windows Rust lint & tests
     needs: changes
     if: needs.changes.outputs.windows == 'true'
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: windows
@@ -197,15 +197,36 @@ jobs:
             windows/target
           key: windows-rust-${{ hashFiles('windows/Cargo.lock') }}
 
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
       - name: Format
         run: cargo fmt --check
 
+      - name: Clippy, without Tauri
+        run: cargo clippy --locked -p rawboy-host --all-targets -- -D warnings
+
+      # First: the contract app has it built in.
+      - name: The contract test's page
+        working-directory: web
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+        run: |
+          npm ci
+          npm run build:contract-page --workspace packages/viewer
+
       - name: Clippy
-        run: cargo clippy --locked --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 
       # The output shows how long a folder of 10,000 files takes.
       - name: Tests
-        run: cargo test --locked -- --show-output
+        run: cargo test --locked --workspace --all-features -- --show-output
+
+      - name: TauriFileHost keeps the contract, in a real window
+        run: cargo run --locked -p rawboy-host-contract
 
   # actionlint over the workflows (the release workflow runs rarely, so its mistakes otherwise surface on release day),
   # with shellcheck at warning level for the run scripts.

@@ -12,27 +12,35 @@
   "exports": {
     "./host": "./dist/host/index.js",
     "./host/contract": "./dist/host/contract.js",
+    "./host-tauri": "./dist/host-tauri/index.js",
     "./kit": "./dist/kit/index.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "check": "tsc --noEmit && tsc -p tsconfig.kit.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:contract-page": "vite build --config test/tauri/vite.config.ts"
   },
   "peerDependencies": {
+    "@tauri-apps/api": "^2.0.0",
     "react": "^19.0.0",
     "vitest": ">=5"
   },
   "peerDependenciesMeta": {
+    "@tauri-apps/api": {
+      "optional": true
+    },
     "vitest": {
       "optional": true
     }
   },
   "devDependencies": {
+    "@tauri-apps/api": "2.13.0",
     "@types/node": "26.6.12",
     "@vitest/browser-playwright": "5.1.2",
     "playwright": "1.66.1",
     "typescript": "7.0.2",
+    "vite": "8.4.5",
     "vitest": "5.1.2"
   }
 }

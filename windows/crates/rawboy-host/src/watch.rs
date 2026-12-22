@@ -23,6 +23,7 @@ const COLLECTED: Duration = Duration::from_millis(200);
 /// Both are empty when there are no names to give, but the folder has to be listed again all the same: it was emptied, or
 /// is gone. That is the last change then.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "tauri", derive(serde::Serialize), serde(rename_all = "camelCase"))]
 pub struct FileChange {
     /// Appeared, went or were renamed: the folder has to be listed again.
     pub structural: BTreeSet<String>,

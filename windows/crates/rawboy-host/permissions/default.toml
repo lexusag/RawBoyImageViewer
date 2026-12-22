@@ -1,0 +1,19 @@
+[default]
+description = "Everything `FileHost` needs: reading, writing, moving, recycling and watching files the user can reach."
+permissions = [
+    "allow-list-folder",
+    "allow-stat",
+    "allow-read-file",
+    "allow-read-range",
+    "allow-write-file-atomic",
+    "allow-move-to",
+    "allow-copy",
+    "allow-make-folder",
+    "allow-recycle",
+    "allow-restore",
+    "allow-watch",
+    "allow-unwatch",
+    "allow-places",
+    "allow-reveal",
+    "allow-cache-folder",
+]

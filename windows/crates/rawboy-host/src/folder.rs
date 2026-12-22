@@ -9,6 +9,7 @@ use windows::Win32::System::SystemServices::{IO_REPARSE_TAG_MOUNT_POINT, IO_REPA
 use crate::{ErrorCode, HostError, HostPath, Result};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "tauri", derive(serde::Serialize), serde(rename_all = "camelCase"))]
 pub enum EntryKind {
     File,
     Folder,
@@ -16,6 +17,7 @@ pub enum EntryKind {
 
 /// One thing in a folder, as the folder's own listing gives it.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "tauri", derive(serde::Serialize), serde(rename_all = "camelCase"))]
 pub struct FolderEntry {
     pub name: String,
     pub kind: EntryKind,
@@ -31,6 +33,7 @@ pub struct FolderEntry {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "tauri", derive(serde::Serialize), serde(rename_all = "camelCase"))]
 pub struct FileStat {
     pub kind: EntryKind,
     /// Bytes; `None` for folders.

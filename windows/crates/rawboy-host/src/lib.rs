@@ -8,6 +8,8 @@
 //! - **Every call blocks**, on a sleeping disk or a slow network for seconds. Call them from a blocking pool, never from
 //!   the UI thread.
 //!
+//! With the feature `tauri`, [`init`] makes all of it a Tauri plugin; `TauriFileHost` in the web package is its other end.
+//!
 //! Which files are photos, and which belong together, is decided by the Kit (`web/packages/viewer/src/kit`), not here.
 #![cfg(windows)]
 
@@ -19,6 +21,9 @@ mod path;
 mod places;
 mod read;
 mod recycle;
+mod reveal;
+#[cfg(feature = "tauri")]
+mod tauri_plugin;
 mod watch;
 
 pub use change::{copy, make_folder, move_to, write_file_atomic};
@@ -28,4 +33,7 @@ pub use path::HostPath;
 pub use places::{places, Place, PlaceKind};
 pub use read::{read_file, read_range};
 pub use recycle::{recycle, restore, RestoreToken};
+pub use reveal::reveal;
+#[cfg(feature = "tauri")]
+pub use tauri_plugin::init;
 pub use watch::{watch, FileChange, Watcher};

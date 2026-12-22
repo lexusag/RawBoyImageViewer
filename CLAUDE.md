@@ -129,6 +129,8 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
     and `stat` never read contents (the cloud rule).
   - `BrowserFileHost` (File System Access; picked folders and files become top folders, `/Holiday/IMG_1.CR3`),
     `MemoryFileHost` (tests; `windows: true` for Windows' paths and case rules; `reads` lists what was read).
+  - `src/host-tauri/` (`@rawboy/viewer/host-tauri`): `TauriFileHost`, the Windows app's files; each method is one command of the
+    Tauri plugin in `windows/crates/rawboy-host`. Apart from `./host`, so that the website needs no `@tauri-apps/api`.
   - `contract.ts` (`@rawboy/viewer/host/contract`): the tests every `FileHost` must pass. A new rule for hosts goes there.
   - `src/kit/`: `RawBoyBrowseKit` in TypeScript, module for module (same names; an enum's functions are on a constant of its
     name, `PhotoGroups.group(names)`), with the Swift tests in `test/kit/`. A change to a Swift module needs the same change
@@ -142,6 +144,14 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
   `move_to`, `copy`, `make_folder`, `recycle`, `restore`, `watch`. It is empty on other systems.
   - Listing and `stat` open no file (`FindFirstFileExW`, `GetFileAttributesExW`; only a link's target, for its size); online-only comes from the attributes.
   - Every path goes through `HostPath`, which refuses relative and device paths and passes Windows the `\\?\` form (long paths).
+  - Feature `tauri`: `init()` is the plugin `rawboy-host` (`src/tauri_plugin.rs`). The app gives its own window `rawboy-host:default`
+    and shows no pages from elsewhere: the commands and `rbfile` reach every file the user can. A new command goes in the
+    handler, `build.rs` and `permissions/default.toml`. Bytes travel raw both ways (the path of a write is in a header); if the
+    CSP lacks `http://ipc.localhost`, Tauri falls back to JSON and writes are refused.
+  - `http://rbfile.localhost/<encodeURIComponent path>` is for `<img>` and `fetch`, with ranges. Its answers need
+    `Cross-Origin-Resource-Policy: cross-origin`: the pages (`tauri.localhost`) are another origin and demand it (COEP).
+  - `contract/`: a small app whose page (`web/packages/viewer/test/tauri`) runs `contract.ts` against all of it in WebView2, with
+    `tinyVitest.ts` in Vitest's place: a matcher `contract.ts` starts to use has to be added there.
   - `list_folder` returns everything; what is a photo is the Kit's decision, so there is no list of file types in Rust. Names for
     copies and `_bin` ("one suffix per photo") are the Kit's too.
   - Writes and copies go under a temporary name (`.rawboy-….tmp`) in the same folder, then take the real one in one step. A
@@ -156,7 +166,9 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
 - `cd web && npm ci && npm run check && npm run build && npm test`: the web package. `*.browser.test.ts` run in the
   installed Chrome (`CHROME_PATH` names another one).
 
-- `windows/`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` on Windows (CI's `windows` job).
+- `windows/`: `cargo fmt --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings` and `cargo test --workspace
+  --all-features` on Windows (CI's `windows` job), then `npm run build:contract-page -w packages/viewer` in `web/` and `cargo run -p
+  rawboy-host-contract` in `windows/` (ends with 1 if a test failed). `-p rawboy-host` alone builds without Tauri.
   Elsewhere: clippy with `--target x86_64-pc-windows-msvc` (no linker needed), and the tests with `x86_64-pc-windows-gnu` (MinGW)
   and `CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER=wine`, with `TMPDIR` unset (Wine 9 aborts with it) and `LANG=C.UTF-8`. Wine keeps
   no "offline" attribute and hides links, so `marks_online_only_files` and `follows_links_only_when_asked` fail there; so do
