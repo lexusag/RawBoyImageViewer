@@ -19,6 +19,7 @@ mod path;
 mod places;
 mod read;
 mod recycle;
+mod watch;
 
 pub use change::{copy, make_folder, move_to, write_file_atomic};
 pub use error::{ErrorCode, HostError, Result};
@@ -27,3 +28,4 @@ pub use path::HostPath;
 pub use places::{places, Place, PlaceKind};
 pub use read::{read_file, read_range};
 pub use recycle::{recycle, restore, RestoreToken};
+pub use watch::{watch, FileChange, Watcher};

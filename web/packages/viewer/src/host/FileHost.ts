@@ -51,11 +51,14 @@ export interface RecycleResult {
   failed: { path: string; error: Error }[];
 }
 
-/** Names in the watched folder that changed; one name is in one of the two sets. */
+/**
+ * Names in the watched folder that changed; one name is in one of the two sets. Both are empty when there are no names to
+ * give, but the folder has to be listed again all the same: it was emptied, or is gone.
+ */
 export interface FileChange {
   /** Appeared, went or were renamed: the folder has to be listed again. */
   structural: ReadonlySet<string>;
-  /** The same file, with new contents. */
+  /** Still there, with new contents, or replaced by a file of the same name. */
   modified: ReadonlySet<string>;
 }
 
