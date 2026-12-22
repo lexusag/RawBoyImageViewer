@@ -6,7 +6,6 @@ import Testing
 
 /// A photo whose canvas RawBoy extended keeps that crop whatever is done to it here.
 @MainActor
-@Suite(.serialized)
 struct ExtendedCanvasTests {
     @Test func ratingAndTurningKeepTheExtendedCanvas() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("extended-\(UUID().uuidString)")
@@ -22,29 +21,23 @@ struct ExtendedCanvasTests {
             return try #require(XmpSidecar.readDevelop(text).flatMap(DevelopEdits.geometry))
         }
 
-        let suiteName = "app.rawboy.viewer.tests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        let old = ViewerSettings.store
-        ViewerSettings.store = UserDefaultsSettings(defaults: defaults, prefix: "extended.test.")
-        defer {
-            ViewerSettings.store = old
-            defaults.removePersistentDomain(forName: suiteName)
-        }
-        let app = AppModel()
-        app.browser.load(dir)
-        for _ in 0..<100 where app.culling.crops.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
-        #expect(app.culling.crop("a.jpg") == extended.insideFrame)
+        // Only the store: a whole model needs `ViewerSettings.store` swapped, which other suites do at the same time.
+        let culling = CullingStore()
+        let photo = PhotoGroup(stem: "a", main: "a.jpg", companions: [], sidecars: ["a.xmp"])
+        culling.load(folder: dir, groups: [photo])
+        for _ in 0..<100 where culling.crops.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(culling.crop("a.jpg") == extended.insideFrame)
 
         // Done in the crop tool without a change writes nothing new.
-        app.culling.setCrop("a.jpg", extended.insideFrame)
-        #expect(app.culling.crops["a.jpg"] == extended)
+        culling.setCrop("a.jpg", extended.insideFrame)
+        #expect(culling.crops["a.jpg"] == extended)
 
-        app.culling.setStars(["a.jpg"], 3)
-        await app.culling.finishWrites()
+        culling.setStars(["a.jpg"], 3)
+        await culling.finishWrites()
         #expect(try onDisk().crop == extended)
 
-        app.culling.rotate(["a.jpg"], clockwise: true)
-        await app.culling.finishWrites()
+        culling.rotate(["a.jpg"], clockwise: true)
+        await culling.finishWrites()
         let turned = try onDisk()
         #expect(turned.rotation == 1)
         #expect(abs(turned.crop.left - -0.2) < 1e-6 && abs(turned.crop.top - -0.1) < 1e-6)
