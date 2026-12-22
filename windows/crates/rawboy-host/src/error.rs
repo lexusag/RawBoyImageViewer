@@ -66,7 +66,7 @@ impl HostError {
     }
 
     /// What Windows said about [path].
-    pub(crate) fn windows(error: &windows::core::Error, path: impl fmt::Display) -> Self {
+    pub fn windows(error: &windows::core::Error, path: impl fmt::Display) -> Self {
         let code = match WIN32_ERROR::from_error(error) {
             Some(e) => ErrorCode::from_win32(e.0),
             None => ErrorCode::Io,

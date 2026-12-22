@@ -123,14 +123,14 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
   of the Windows port, also for RawBoy's website. It never imports from RawBoy. `src/host/` is what every screen goes
   through instead of a browser or Tauri API, `src/kit/` the photo logic:
   - `FileHost` (list, stat, read, ranges, atomic write, move, copy, recycle, watch, places, caches), `ShellHost` (pickers,
-    windows, taskbar, open-with, quit guard; interface only), `SettingsStore` (twin of `ViewerSettingsStore`). Abilities are
+    windows, menu bar, taskbar, open-with, quit guard), `SettingsStore` (twin of `ViewerSettingsStore`). Abilities are
     in `host.can`; the methods of missing ones reject with `unsupported`. Everything rejects with `HostError` (`code`).
   - Paths are the host's own: take them apart only with `host.paths`. Nothing overwrites without `replace: true`. Listing
     and `stat` never read contents (the cloud rule).
   - `BrowserFileHost` (File System Access; picked folders and files become top folders, `/Holiday/IMG_1.CR3`),
     `MemoryFileHost` (tests; `windows: true` for Windows' paths and case rules; `reads` lists what was read).
-  - `src/host-tauri/` (`@rawboy/viewer/host-tauri`): `TauriFileHost`, the Windows app's files; each method is one command of the
-    Tauri plugin in `windows/crates/rawboy-host`. Apart from `./host`, so that the website needs no `@tauri-apps/api`.
+  - `src/host-tauri/` (`@rawboy/viewer/host-tauri`): `TauriFileHost` and `TauriShellHost`, the Windows app's; each method is one
+    command of the Tauri plugin in `windows/crates/rawboy-host` or `rawboy-shell`. Apart from `./host`, so that the website needs no `@tauri-apps/api`.
   - `contract.ts` (`@rawboy/viewer/host/contract`): the tests every `FileHost` must pass. A new rule for hosts goes there.
   - `src/kit/`: `RawBoyBrowseKit` in TypeScript, module for module (same names; an enum's functions are on a constant of its
     name, `PhotoGroups.group(names)`), with the Swift tests in `test/kit/`. A change to a Swift module needs the same change
@@ -150,7 +150,14 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
     CSP lacks `http://ipc.localhost`, Tauri falls back to JSON and writes are refused.
   - `http://rbfile.localhost/<encodeURIComponent path>` is for `<img>` and `fetch`, with ranges. Its answers need
     `Cross-Origin-Resource-Policy: cross-origin`: the pages (`tauri.localhost`) are another origin and demand it (COEP).
-  - `contract/`: a small app whose page (`web/packages/viewer/test/tauri`) runs `contract.ts` against all of it in WebView2, with
+  - `crates/rawboy-shell` is `ShellHost`, for both apps: `rawboy_shell::add(builder)` before any other plugin, a window called
+    `main`, `rawboy-shell:default`. Rust tells the page things over one channel (`Event`), kept until the page connects.
+    - Closing: the page is asked, runs its guards and answers `quit`. A page that doesn't answer `closing` within 5 s hangs, and the
+      next try closes the window.
+    - The menu's keys are only shown: the page has the keyboard, so accelerators there would never fire. The page handles them.
+    - Task dialogs need the common controls' version 6: apps get it from `tauri-build`, the crate's tests from `build.rs`.
+    - Displays: `WM_DISPLAYCHANGE` through a window subclass, then `placement::corrected` (RawBoy's `WindowPlacement`).
+  - `contract/`: a small app whose page (`web/packages/viewer/test/tauri`) checks both plugins in WebView2, `contract.ts` first, with
     `tinyVitest.ts` in Vitest's place: a matcher `contract.ts` starts to use has to be added there.
   - `list_folder` returns everything; what is a photo is the Kit's decision, so there is no list of file types in Rust. Names for
     copies and `_bin` ("one suffix per photo") are the Kit's too.
