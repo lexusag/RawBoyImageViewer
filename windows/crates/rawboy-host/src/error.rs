@@ -45,6 +45,8 @@ impl ErrorCode {
             ERROR_ACCESS_DENIED | ERROR_WRITE_PROTECT => Self::Denied,
             ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION => Self::Busy,
             ERROR_INVALID_NAME | ERROR_BAD_PATHNAME => Self::Invalid,
+            // What some network drives and memory cards answer.
+            ERROR_INVALID_FUNCTION | ERROR_NOT_SUPPORTED => Self::Unsupported,
             _ => Self::Io,
         }
     }
