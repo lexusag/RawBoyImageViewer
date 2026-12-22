@@ -59,5 +59,6 @@ test('stem', () => {
 test('a suffix goes after the photo’s stem', () => {
   expect(PhotoGroups.withSuffix('IMG_1.CR2.xmp', 'IMG_1', '-2')).toBe('IMG_1-2.CR2.xmp');
   expect(PhotoGroups.withSuffix('img_1_01.CR2.xmp', 'IMG_1', '-2')).toBe('img_1-2_01.CR2.xmp');
+  expect(PhotoGroups.withSuffix('img_1.jpg', 'IMG_1', '-1')).toBe('img_1-1.jpg');
   expect(PhotoGroups.withSuffix('other.jpg', 'IMG_1', '-2')).toBe('other-2.jpg');
 });
