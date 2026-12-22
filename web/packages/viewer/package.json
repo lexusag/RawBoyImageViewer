@@ -2,7 +2,7 @@
   "name": "@rawboy/viewer",
   "version": "0.7.0",
   "private": true,
-  "description": "RawBoy Viewer for web views: the host interfaces and, later, the photo logic and screens",
+  "description": "RawBoy Viewer for web views: the host interfaces, the photo logic and, later, the screens",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -11,11 +11,12 @@
   ],
   "exports": {
     "./host": "./dist/host/index.js",
-    "./host/contract": "./dist/host/contract.js"
+    "./host/contract": "./dist/host/contract.js",
+    "./kit": "./dist/kit/index.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "check": "tsc --noEmit",
+    "check": "tsc --noEmit && tsc -p tsconfig.kit.json",
     "test": "vitest run"
   },
   "peerDependencies": {

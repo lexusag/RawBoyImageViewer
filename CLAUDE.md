@@ -119,8 +119,8 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
     never file contents: photo folders are often cloud sync folders where reading a placeholder downloads it. Nothing
     reads an online-only file except opening it in the viewer (and prefetching its direct neighbours).
 - `web/` (npm workspace, MIT; plan: RawBoy's `docs/windows-port.md`): `packages/viewer` = `@rawboy/viewer`, the TypeScript side
-  of the Windows port, also for RawBoy's website. It never imports from RawBoy. So far `src/host/`, what every screen goes
-  through instead of a browser or Tauri API:
+  of the Windows port, also for RawBoy's website. It never imports from RawBoy. `src/host/` is what every screen goes
+  through instead of a browser or Tauri API, `src/kit/` the photo logic:
   - `FileHost` (list, stat, read, ranges, atomic write, move, copy, recycle, watch, places, caches), `ShellHost` (pickers,
     windows, taskbar, open-with, quit guard; interface only), `SettingsStore` (twin of `ViewerSettingsStore`). Abilities are
     in `host.can`; the methods of missing ones reject with `unsupported`. Everything rejects with `HostError` (`code`).
@@ -129,6 +129,11 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
   - `BrowserFileHost` (File System Access; picked folders and files become top folders, `/Holiday/IMG_1.CR3`),
     `MemoryFileHost` (tests; `windows: true` for Windows' paths and case rules; `reads` lists what was read).
   - `contract.ts` (`@rawboy/viewer/host/contract`): the tests every `FileHost` must pass. A new rule for hosts goes there.
+  - `src/kit/`: `RawBoyBrowseKit` in TypeScript, module for module (same names; an enum's functions are on a constant of its
+    name, `PhotoGroups.group(names)`), with the Swift tests in `test/kit/`. A change to a Swift module needs the same change
+    here. Pure: no DOM, Node, React or host (`tsconfig.kit.json`, part of `npm run check`). Tests read the Swift tests'
+    `Fixtures` in place; `names.json` pins what Foundation gives the Mac app (name orders, file sizes). `FileLimits` has no
+    twin: Windows has no such limit.
   - Releases: `release.yml`'s `web` job attaches the built package, `rawboy-viewer-<version>.tgz`, to each `v…` release, with the
     tag's version. RawBoy pins it (`web/viewer-source.sh` there), so a file that is out is never replaced.
 
