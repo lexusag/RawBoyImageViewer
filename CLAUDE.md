@@ -203,6 +203,7 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
   rewrites wheel events over the filmstrip into horizontal ones (axis 1 → axis 2) in a local event monitor.
 - `ImageRenderer` draws native text fields as a yellow placeholder: not a bug in the view.
 - `RAWBOY_SAMPLES=<folder> swift test --package-path Packages --filter SampleFiles` runs the parsers over real raws.
+  The TypeScript ones: `RAWBOY_SAMPLES=<folder> npx vitest run test/kit/samples.test.ts` in `web/packages/viewer`.
   Phone DNGs have no embedded JPEG, Adobe's JPEG XL DNGs only a 256 px one: both fall back to ImageIO.
 - **Every ImageIO open of a raw (properties, size, orientation, metadata) goes inside `autoreleasepool`.** The viewer reads
   a photo's metadata and orientation on detached tasks, whose threads never drain a pool, so each raw left temporaries
