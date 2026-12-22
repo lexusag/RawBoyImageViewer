@@ -1,0 +1,29 @@
+[package]
+name = "rawboy-host"
+version = "0.1.0"
+description = "Files and folders on Windows for RawBoy Viewer and RawBoy Desktop"
+edition = "2021"
+rust-version = "1.88"
+license = "MIT"
+repository = "https://github.com/lexusag/RawBoyImageViewer"
+publish = false
+
+[target.'cfg(windows)'.dependencies]
+windows-registry = "0.101"
+
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.101"
+features = [
+    "Win32_NetworkManagement_WNet",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+    "Win32_System_WindowsProgramming",
+    "Win32_UI_Shell_Common",
+]
+
+[target.'cfg(windows)'.dev-dependencies]
+tempfile = "3"

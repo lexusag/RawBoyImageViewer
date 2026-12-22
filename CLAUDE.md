@@ -137,11 +137,22 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
     twin: Windows has no such limit.
   - Releases: `release.yml`'s `web` job attaches the built package, `rawboy-viewer-<version>.tgz`, to each `v…` release, with the
     tag's version. RawBoy pins it (`web/viewer-source.sh` there), so a file that is out is never replaced.
+- `windows/` (Cargo workspace, MIT): the Rust side of the Windows port. `crates/rawboy-host` does for Windows what `FileHost`
+  asks for, with its names and error codes: `list_folder`, `stat`, `read_file`, `read_range`, `places`. It is empty on other
+  systems.
+  - Listing and `stat` open no file (`FindFirstFileExW`, `GetFileAttributesExW`; only a link's target, for its size); online-only comes from the attributes.
+  - Every path goes through `HostPath`, which refuses relative and device paths and passes Windows the `\\?\` form (long paths).
+  - `list_folder` returns everything; what is a photo is the Kit's decision, so there is no list of file types in Rust.
 
 ## Testing
 
 - `cd web && npm ci && npm run check && npm run build && npm test`: the web package. `*.browser.test.ts` run in the
   installed Chrome (`CHROME_PATH` names another one).
+
+- `windows/`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` on Windows (CI's `windows` job).
+  Elsewhere: clippy with `--target x86_64-pc-windows-msvc` (no linker needed), and the tests with `x86_64-pc-windows-gnu` (MinGW)
+  and `CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER=wine`, with `TMPDIR` unset (Wine 9 aborts with it) and `LANG=C.UTF-8`. Wine keeps
+  no "offline" attribute and hides links, so `marks_online_only_files` and `follows_links_only_when_asked` fail there.
 
 - **Two manifests.** `Packages/Package.swift` is the Viewer app's package (the Xcode project and `swift test --package-path
   Packages` use it); `Package.swift` at the repository root declares the same libraries from `Packages/` (`path:`) because
@@ -158,7 +169,7 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
   committing** (formatting was most of CI's failures). `git config core.hooksPath tools/hooks` turns on
   `tools/hooks/pre-commit`, which does it for staged files.
 - CI (`.github/workflows/ci.yml`, required check "CI passed"): `changes` decides which jobs run (lint, build, android, web,
-  workflows: actionlint); add new jobs to `ci-passed`'s `needs`. macOS jobs run on `macos-26` with
+  windows, workflows: actionlint); add new jobs to `ci-passed`'s `needs`. macOS jobs run on `macos-26` with
   `tools/ci/select-xcode.sh` (a copy of RawBoy's; the `XCODE_VERSION` repo variable pins it, same value in both repos),
   so the Viewer is checked with the Xcode RawBoy Desktop builds it with. Actions are pinned to commit SHAs (Dependabot
   updates them); release secrets go to the steps that use them, never a job's `env`.

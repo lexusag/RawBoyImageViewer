@@ -11,6 +11,9 @@ Package.resolved
 .DS_Store
 xcuserdata/
 
+# Cargo
+windows/target/
+
 # Test raw files, never committed
 .raw/
 
