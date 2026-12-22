@@ -224,6 +224,9 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
   and doesn't read `tiff:Orientation`, so a cropped photo (or one with RawBoy edits) gets `rotation` / `flipHorizontal`
   written too, and RawBoy's turn wins when reading. Straightened photos are left to RawBoy. `CROP=1 tools/smoke.sh`
   checks the sidecar, renders the canvas against a Core Graphics crop and the tool, turns, exports, undoes.
+- **A crop can reach past the photo** (RawBoy's Extend canvas: edges below 0 or above 1), and the geometry is written with
+  every rating. Keep the crop as it was read (`CullingStore.crops`), draw and export `insideFrame` (`crop(_:)`), and take
+  the crop tool's answer through `CropMath.afterTool`. The same in Swift, Kotlin and TypeScript.
 - **A sidecar read can predate a write.** `readSidecars` skips photos changed or written since it started
   (`localChanges` counts both), else a reread put back what the file said before an undo's write.
 - **Folder watching sees the app's own work too.** `CullingStore` notes the names it writes or moves

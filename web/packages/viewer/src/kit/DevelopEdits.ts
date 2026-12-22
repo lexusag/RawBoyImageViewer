@@ -72,15 +72,15 @@ function tidy(v: number): string {
  * edited, in the text: every other key (RawBoy's masks, strokes, curves...) keeps its bytes, order and number formatting.
  */
 function write(json: string | null, { rotation, mirrored, crop }: DevelopGeometry): string | null {
-  const cropped = !CropRect.isFull(crop);
+  const edge = (v: number, unset: string) => (tidy(v) === unset ? null : tidy(v));
   const wanted: [key: string, raw: string | null][] = [
     ['rotation', rotation === 0 ? null : String(rotation)],
     ['flipHorizontal', mirrored ? 'true' : null],
     ['flipVertical', null],
-    ['cropLeft', cropped && crop.left > 0 ? tidy(crop.left) : null],
-    ['cropTop', cropped && crop.top > 0 ? tidy(crop.top) : null],
-    ['cropRight', cropped && crop.right < 1 ? tidy(crop.right) : null],
-    ['cropBottom', cropped && crop.bottom < 1 ? tidy(crop.bottom) : null],
+    ['cropLeft', edge(crop.left, '0')],
+    ['cropTop', edge(crop.top, '0')],
+    ['cropRight', edge(crop.right, '1')],
+    ['cropBottom', edge(crop.bottom, '1')],
   ];
   if (json === null || !valuesOf(json)) return fresh(wanted);
   let text = json;

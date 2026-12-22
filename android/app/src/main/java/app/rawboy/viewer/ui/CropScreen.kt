@@ -83,7 +83,7 @@ fun CropScreen(
         value = images.loadUncroppedBitmap(photoSource, photo, 2048)
     }
     var turn by remember { mutableStateOf(photo.turn) }
-    var crop by remember { mutableStateOf(photo.crop ?: CropRect.FULL) }
+    var crop by remember { mutableStateOf(photo.crop?.insideFrame ?: CropRect.FULL) }
     var aspect by remember { mutableStateOf(CropAspect.FREE) }
     var portrait by remember { mutableStateOf(false) }
 

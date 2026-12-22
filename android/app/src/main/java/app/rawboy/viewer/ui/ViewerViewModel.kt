@@ -985,8 +985,10 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
     fun saveCrop(photo: PhotoWithCull, turn: Orientation, crop: CropRect?) {
         val src = _activePhotoSource.value ?: return
         _state.update { it.copy(cropPhotoId = null) }
+        val turns = photo.turn.inverse.then(turn).quarterTurns
+        val kept = CropMath.afterTool(crop ?: CropRect.FULL, stored = photo.crop ?: CropRect.FULL, quarterTurns = turns)
         viewModelScope.launch {
-            val wrote = editSidecars.save(src, photo, turn, crop) { images.fileOrientation(src, photo) }
+            val wrote = editSidecars.save(src, photo, turn, kept) { images.fileOrientation(src, photo) }
             if (!wrote && !src.canEdit) showStatus("Cropped in the app only: the media library's sidecars can't be written")
         }
     }

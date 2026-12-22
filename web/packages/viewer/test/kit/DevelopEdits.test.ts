@@ -20,6 +20,13 @@ test('geometry round trips and keeps other edits', () => {
   expect(out).not.toContain('0000000');
 });
 
+test('an extended canvas survives a write', () => {
+  for (const crop of ['"cropLeft":-0.1,"cropRight":0.8', '"cropLeft":-0.1,"cropTop":-0.2,"cropRight":1.1,"cropBottom":1.2']) {
+    const json = edits(`"exposure":0.7,${crop}`);
+    expect(DevelopEdits.write(json, DevelopEdits.geometry(json)!)).toBe(json);
+  }
+});
+
 test('no edits left means no JSON', () => {
   expect(DevelopEdits.write(null, none)).toBeNull();
   expect(DevelopEdits.write(edits('"rotation":2'), none)).toBeNull();

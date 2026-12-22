@@ -416,7 +416,7 @@ class ImageRepository(private val context: Context) {
         if (!photo.hasEdits) return bitmap
         val turn = photo.turn
         var out = if (turn != Orientation.UP) applyOrientation(bitmap, turn.exif) else bitmap
-        val c = photo.crop ?: return out
+        val c = photo.crop?.insideFrame ?: return out
         val x = (c.left * out.width).roundToInt().coerceIn(0, out.width - 1)
         val y = (c.top * out.height).roundToInt().coerceIn(0, out.height - 1)
         val w = (c.width * out.width).roundToInt().coerceIn(1, out.width - x)

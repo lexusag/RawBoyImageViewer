@@ -15,7 +15,8 @@ final class CullingStore {
     private(set) var ratings: [String: Rating] = [:]
     /// Orientations sidecars set (`tiff:Orientation`, EXIF 1...8), by photo id: rotations made here, or in Lightroom.
     private(set) var orientations: [String: Int] = [:]
-    /// Crops (RawBoy's `cropLeft`… in `rawboy:Develop`, fractions of the turned photo), by photo id.
+    /// Crops (RawBoy's `cropLeft`… in `rawboy:Develop`, fractions of the turned photo), by photo id, as they are
+    /// written: RawBoy's extended canvas reaches past the photo. `crop(_:)` is the part to show.
     private(set) var crops: [String: CropRect] = [:]
     /// Photos whose sidecars hold RawBoy's edits: their turn is kept in RawBoy's fields too.
     private var hasDevelop: Set<String> = []
@@ -232,8 +233,8 @@ final class CullingStore {
     /// The orientation a sidecar sets for [id], or nil (the file's own applies).
     func orientation(_ id: String) -> Int? { orientations[id] }
 
-    /// [id]'s crop, or nil for none.
-    func crop(_ id: String) -> CropRect? { crops[id] }
+    /// [id]'s crop as shown (inside the photo), or nil for none.
+    func crop(_ id: String) -> CropRect? { crops[id].map(\.insideFrame).flatMap { $0.isFull ? nil : $0 } }
 
     /// [id]'s orientation as shown: the sidecar's, else the file's own.
     func effectiveOrientation(_ id: String) -> Int { orientations[id] ?? fileOrientation(id) }
@@ -241,9 +242,12 @@ final class CullingStore {
     /// Crops [id] (nil: no crop), RawBoy's way, and turns it to [orientation] (EXIF 1-8; nil keeps it) when the crop
     /// tool turned it; one undo step for both.
     func setCrop(_ id: String, _ crop: CropRect?, orientation: Int? = nil) {
-        let crop = crop.flatMap { $0.isFull ? nil : $0 }
         guard groups[id] != nil else { return }
-        let turns = orientation.map { $0 != effectiveOrientation(id) } ?? false
+        let shown = effectiveOrientation(id)
+        let turns = orientation.map { $0 != shown } ?? false
+        let turn = Orientation(exif: shown).inverse.then(Orientation(exif: orientation ?? shown))
+        let kept = CropMath.afterTool(crop ?? .full, stored: crops[id] ?? .full, quarterTurns: turn.quarterTurns)
+        let crop = kept.isFull ? nil : kept
         guard crops[id] != crop || turns else { return }
         push(.crop(id: id, crop: crops[id], orientation: orientations[id]))
         crops[id] = crop

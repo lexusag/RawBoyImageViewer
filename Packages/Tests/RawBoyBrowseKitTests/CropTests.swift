@@ -24,6 +24,21 @@ struct CropMathTests {
         #expect(abs(scope.width * 6000 / (scope.height * 4000) - 2.39) < 1e-5)
     }
 
+    @Test func anExtendedCanvasIsKeptAndShownInsideThePhoto() {
+        let extended = CropRect(left: -0.1, top: 0, right: 0.8, bottom: 1.2)
+        #expect(extended.insideFrame == CropRect(left: 0, top: 0, right: 0.8, bottom: 1))
+        let wider = CropRect(left: -0.1, top: -0.1, right: 1.1, bottom: 1.1)
+        #expect(!wider.isFull && wider.insideFrame.isFull)
+        #expect(CropRect(left: 1.1, top: 0, right: 1.2, bottom: 1).insideFrame.isFull)
+        // The crop tool left it alone, turned it only, or changed it.
+        #expect(CropMath.afterTool(extended.insideFrame, stored: extended) == extended)
+        let turned = CropMath.rotate(extended, quarterTurns: 1)
+        #expect(CropMath.afterTool(turned.insideFrame, stored: extended, quarterTurns: 1) == turned)
+        let new = CropRect(left: 0.2, top: 0, right: 0.8, bottom: 1)
+        #expect(CropMath.afterTool(new, stored: extended) == new)
+        #expect(CropMath.afterTool(.full, stored: extended) == .full)
+    }
+
     @Test func dragging() {
         let r = CropMath.withAspect(.full, ratio: 1, frameWidth: 6000, frameHeight: 4000)
         #expect(abs(r.width * 6000 / (r.height * 4000) - 1) < 1e-6)
@@ -61,6 +76,16 @@ struct DevelopEditsTests {
         #expect(DevelopEdits.geometry(out)?.crop == edited.crop)
         #expect(out.contains(#""cropLeft":0.1,"#))
         #expect(!out.contains("0000000"))
+    }
+
+    @Test func anExtendedCanvasSurvivesAWrite() throws {
+        let oneSide = #""cropLeft":-0.1,"cropRight":0.8"#
+        let everySide = #""cropLeft":-0.1,"cropTop":-0.2,"cropRight":1.1,"cropBottom":1.2"#
+        for crop in [oneSide, everySide] {
+            let json = #"{"format":"rawboy-edit","version":1,"values":{"exposure":0.7,"# + crop + "}}"
+            let g = try #require(DevelopEdits.geometry(json))
+            #expect(DevelopEdits.write(json, g) == json)
+        }
     }
 
     @Test func noEditsLeftMeansNoJson() {
