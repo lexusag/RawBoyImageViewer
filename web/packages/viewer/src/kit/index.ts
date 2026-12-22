@@ -1,9 +1,11 @@
 // The photo logic of the Mac Viewer's `RawBoyBrowseKit`, module for module and with its tests. Pure: nothing here may
 // use the DOM, React, Node or a host (`tsconfig.kit.json` checks it).
+export { BottomBand } from './BottomBand.ts';
 export { BytesSource, FileSource, type ByteSource } from './ByteSource.ts';
 export { CaptureDate } from './CaptureDate.ts';
 export { CropAspect, CropMath, CropRect, type CropHandle } from './CropMath.ts';
 export { DevelopEdits, DevelopGeometry } from './DevelopEdits.ts';
+export { EdgeZoneConfig, EdgeZones, PanelEdge, type EdgeZonePhase } from './EdgeZones.ts';
 export { EmbeddedPreviews, type Box, type Candidate, type EmbeddedPreview } from './EmbeddedPreview.ts';
 export { ExifFormat } from './ExifFormat.ts';
 export { Point2D, Rect2D, Size2D } from './Geometry.ts';
@@ -16,5 +18,7 @@ export { PrefetchPlan } from './PrefetchPlan.ts';
 export { FlagFilter, Rating, type Flag } from './Rating.ts';
 export { RecentFolders, type SamePath } from './RecentFolders.ts';
 export { SelectionSummary } from './SelectionSummary.ts';
+export { SlideshowOrder } from './SlideshowOrder.ts';
+export { AutoImport, VideoImport, type FileAction, type ViewerCommand } from './ViewerCommand.ts';
 export { NotASidecarError, PhotoSidecar, XmpSidecar } from './XmpSidecar.ts';
 export { SharedZoom, ZoomMath, type ZoomState } from './ZoomMath.ts';
