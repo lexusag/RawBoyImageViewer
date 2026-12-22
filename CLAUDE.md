@@ -10,8 +10,9 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
 
 - **Design:** RawBoy's tokens ("The Darkroom Bench", RawBoy's `DESIGN.md`). One amber accent; the photo area stays neutral
   (`#121212`, nothing tinted, blurred or glowing around the photo); edge panels are opaque graphite, not translucent.
-  Values live in `Packages/Sources/RawBoyBrowseKit/DesignTokens.swift`; `tools/check-design-tokens.sh` compares them with a
-  RawBoy checkout. Don't add colours, fonts or gradients.
+  Values live in `Packages/Sources/RawBoyBrowseKit/DesignTokens.swift` and the web package's `src/kit/DesignTokens.ts`
+  (a test compares the two); `tools/check-design-tokens.sh` compares both with a RawBoy checkout. Don't add colours,
+  fonts or gradients.
 - **Behaviour:** keys, sidecars, previews and the `_bin` folder follow RawBoy Browser (`web/src/ui/browser/`,
   `web/src/engine/browse/` in RawBoy). When porting its logic, port its tests and test files too.
 - **Voice:** plain, short, factual British English ("colour"), numbers over adjectives.

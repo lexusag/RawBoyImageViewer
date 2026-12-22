@@ -53,7 +53,7 @@ jobs:
           # The Android app and the web package share the conformance fixtures with the Swift tests.
           echo "$files" | grep -Eq '^(android/|Packages/Tests/RawBoyBrowseKitTests/Fixtures/|\.github/workflows/ci\.yml$)' && android=true
           echo "$files" | grep -Eq '^(\.github/|tools/ci/)' && workflows=true
-          echo "$files" | grep -Eq '^(web/|Packages/Tests/RawBoyBrowseKitTests/Fixtures/|\.github/workflows/ci\.yml$)' && web=true
+          echo "$files" | grep -Eq '^(web/|Packages/Tests/RawBoyBrowseKitTests/Fixtures/|Packages/Sources/RawBoyBrowseKit/DesignTokens\.swift$|\.github/workflows/ci\.yml$)' && web=true
           echo "app=$app android=$android workflows=$workflows web=$web"
           out "$app" "$android" "$workflows" "$web"
 

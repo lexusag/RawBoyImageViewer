@@ -16,7 +16,7 @@ export interface PhotoGroup {
 }
 
 /** [name] as names compare: whatever its case, and however its accents are written (macOS splits them from the letter). */
-const fold = (name: string) => name.toLowerCase().normalize('NFC');
+export const fold = (name: string) => name.toLowerCase().normalize('NFC');
 
 const isRaw = (name: string) => PhotoFileType.of(name) === 'raw';
 const isPhoto = (name: string) => PhotoFileType.of(name) !== null;
