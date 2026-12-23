@@ -227,7 +227,7 @@ fn rename(from: &HostPath, to: &HostPath, replace: bool) -> std::result::Result<
 
 /// Virus scanners, indexers and sync clients hold a file for a moment after it changed: tries again five times over half a
 /// second.
-fn retry(mut work: impl FnMut() -> Result<()>) -> Result<()> {
+pub(crate) fn retry<T>(mut work: impl FnMut() -> Result<T>) -> Result<T> {
     for wait in [20, 40, 80, 160, 200] {
         match work() {
             Err(e) if e.code == ErrorCode::Busy => std::thread::sleep(Duration::from_millis(wait)),

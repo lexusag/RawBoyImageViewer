@@ -30,7 +30,7 @@ beforeEach(async () => {
   const windows = {
     onDisplaysChanged: () => () => {}, enterFullScreen: async () => void screen.push('fill'), leaveFullScreen: async () => void screen.push('leave'),
   };
-  app = new AppModel({ files: host, pictures, settings: settings(), shell: { can: {}, windows, confirmQuit: () => () => {} } as unknown as ShellHost });
+  app = new AppModel({ files: host, pictures, settings: settings(), shell: { can: {}, windows, confirmQuit: () => () => {}, onLowMemory: () => () => {} } as unknown as ShellHost });
   app.browser.sort = 'name';
   await app.browse(FOLDER);
 });

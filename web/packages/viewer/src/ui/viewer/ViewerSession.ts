@@ -480,6 +480,7 @@ export class ViewerSession extends Observable implements StageTarget {
       const spinner = setTimeout(() => generation === this.generation && this.setLoading(true), SPINNER_MS);
       // Asked for before the earlier ones stop: it may be the one being loaded ahead.
       const wanted = new AbortController();
+      this.app.hosts.crashes?.note(`Viewer: ${photo.id} (${kind})`);
       const loading = images.image(photo.path, kind, orientation, wanted.signal);
       this.wants();
       this.wanted = wanted;
@@ -531,6 +532,7 @@ export class ViewerSession extends Observable implements StageTarget {
     this.askedForFull = true;
     const { generation } = this;
     this.setLoading(true);
+    this.app.hosts.crashes?.note(`Viewer: all of ${photo.id}`);
     // The preview, enlarged, is better than nothing.
     const full = await this.app.images.image(photo.path, this.kind(photo, true), orientation, this.wanted.signal).catch(() => null);
     if (generation !== this.generation) return full?.release();

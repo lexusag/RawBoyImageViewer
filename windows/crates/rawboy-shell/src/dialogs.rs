@@ -12,7 +12,7 @@ use windows::Win32::UI::Shell::{
     FileOpenDialog, IFileOpenDialog, ShellExecuteW, FOS_ALLOWMULTISELECT, FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS,
     SIGDN_FILESYSPATH,
 };
-use windows::Win32::UI::WindowsAndMessaging::{IDCANCEL, SW_SHOWNORMAL};
+use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDCANCEL, MB_ICONERROR, MB_OK, SW_SHOWNORMAL};
 
 use crate::main_window::Handle;
 
@@ -122,6 +122,12 @@ pub fn ask_quit(owner: Handle, title: &str, message: &str, confirm: &str) -> Res
         Some(Err(e)) => Err(HostError::new(ErrorCode::Io, format!("The question can't be shown: {e}"))),
         None => Err(HostError::new(ErrorCode::Io, "The question can't be shown")),
     }
+}
+
+/// Tells the user something, and waits until they have read it. For when there is no page to say it.
+pub fn tell(title: &str, heading: &str, message: &str) {
+    let (title, text) = (HSTRING::from(title), HSTRING::from(format!("{heading}\n\n{message}")));
+    unsafe { MessageBoxW(None, &text, &title, MB_OK | MB_ICONERROR) };
 }
 
 /// [url] is a checked https address: anything else could start a program.

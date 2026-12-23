@@ -21,6 +21,12 @@ export interface Display {
   scale: number;
 }
 
+/** The web view's graphics process ended: why, as WebView2 counts its reasons, and with what exit code. */
+export interface GraphicsStop {
+  readonly reason: number;
+  readonly exitCode: number;
+}
+
 export interface ShellWindows {
   displays(): Promise<Display[]>;
   /** A display was connected, disconnected or changed. */
@@ -116,7 +122,10 @@ export interface ShellHost {
    */
   onFileDrag(callback: (drag: FileDrag) => void): Unsubscribe;
 
-  /** Progress on the app's taskbar button, 0 to 1; null takes it away. */
+  /**
+   * Progress on the app's taskbar button, 0 to 1; null takes it away. Meanwhile the computer doesn't go to sleep by itself,
+   * and signing out says what it would interrupt.
+   */
   setProgress(fraction: number | null): Promise<void>;
   notify(title: string, body: string): Promise<void>;
 
@@ -125,6 +134,11 @@ export interface ShellHost {
   updateMenu(changes: MenuChanges): Promise<void>;
 
   readonly windows: ShellWindows;
+
+  /** Little memory is left on the computer: let go of what can be loaded again. Told again while it lasts. */
+  onLowMemory(callback: () => void): Unsubscribe;
+  /** The graphics stopped. They start again by themselves, and so does what draws with them. */
+  onGraphicsStopped(callback: (stop: GraphicsStop) => void): Unsubscribe;
 
   /**
    * Paths to open: from the command line, "Open with", a second start of the app or a drop on the window. Those that came

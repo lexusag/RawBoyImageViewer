@@ -2,8 +2,8 @@ import { check } from '@tauri-apps/plugin-updater';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { LocalStorageSettings } from '../src/host/index.ts';
-import { SharedBuffers, TauriFileHost, TauriPictures, TauriShellHost } from '../src/host-tauri/index.ts';
-import { AppModel, BrowserRoot, SettingsPanel } from '../src/ui/index.ts';
+import { SharedBuffers, TauriCrashReports, TauriFileHost, TauriPictures, TauriShellHost } from '../src/host-tauri/index.ts';
+import { AppModel, BrowserRoot, CrashBoundary, CrashReport, SettingsPanel } from '../src/ui/index.ts';
 import { Licences } from './Licences.tsx';
 import { RawBoyDesktop } from './RawBoyDesktop.ts';
 import { UpdateBar } from './UpdateBar.tsx';
@@ -13,10 +13,13 @@ import { Updates } from './Updates.ts';
 declare const RAWBOY_VERSION: string;
 const version = `RawBoy Viewer ${RAWBOY_VERSION || '(test build)'}`;
 
+const crashes = new TauriCrashReports();
+crashes.catchErrors();
 const shell = new TauriShellHost();
+const files = new TauriFileHost();
 const handOff = new RawBoyDesktop();
 const app = new AppModel({
-  files: new TauriFileHost(), pictures: new TauriPictures(new SharedBuffers()), settings: new LocalStorageSettings(), shell, handOff, version,
+  files, pictures: new TauriPictures(new SharedBuffers()), settings: new LocalStorageSettings(), shell, handOff, crashes, version,
 });
 // Only an installer's build knows where updates are.
 const updates = new Updates(() => (RAWBOY_VERSION ? check() : Promise.resolve(null)), () => app.saveBeforeQuit());
@@ -26,6 +29,7 @@ const WEB_KEYS = /^(F3|F5|F7|Ctrl\+(Shift\+)?Key[FGPR])$/;
 
 function Viewer() {
   const [panel, setPanel] = useState<'settings' | 'licences' | null>(null);
+  const [showsReport, setShowsReport] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -34,6 +38,7 @@ function Viewer() {
       newFolder: () => void app.actions.newFolder(), rename: () => void app.actions.rename(), export: () => app.actions.export(),
       collage: () => app.actions.collage(), undo: () => void app.undo(), copy: () => void app.actions.copy(), paste: () => void app.actions.paste(),
       selectAll: () => app.browser.selectAll(), help: () => app.showHelp(), licences: () => setPanel('licences'),
+      crashes: () => setShowsReport(true),
       updates: () => void updates.look(true),
     };
     void shell.setMenu([
@@ -59,7 +64,8 @@ function Viewer() {
         label: '&Help',
         items: [
           { id: 'help', label: '&Keys and Gestures', keys: 'F1' }, { separator: true },
-          { id: 'updates', label: 'Check for &Updates…' }, { id: 'licences', label: '&Licences' }, { separator: true },
+          { id: 'updates', label: 'Check for &Updates…' }, { id: 'crashes', label: '&Crash Report…' },
+          { id: 'licences', label: '&Licences' }, { separator: true },
           { id: 'version', label: version, enabled: false },
         ],
       },
@@ -81,8 +87,12 @@ function Viewer() {
 
   return (
     <>
-      <BrowserRoot app={app} isActive={!panel} />
+      <BrowserRoot app={app} isActive={!panel && !showsReport} />
       <UpdateBar updates={updates} />
+      <CrashReport
+        crashes={crashes} appName="RawBoy Viewer" reveal={(path) => files.reveal(path)}
+        isOpen={showsReport} onOpen={() => setShowsReport(true)} onClose={() => setShowsReport(false)}
+      />
       {panel && (
         <dialog
           ref={dialog} className={panel} aria-label={panel === 'settings' ? 'Settings' : 'Licences'} onClose={() => setPanel(null)}
@@ -98,7 +108,7 @@ const lookForRawBoy = () => void handOff.look();
 lookForRawBoy();
 window.addEventListener('focus', lookForRawBoy);
 void updates.look(false);
-createRoot(document.getElementById('root')!).render(<Viewer />);
+createRoot(document.getElementById('root')!).render(<CrashBoundary crashes={crashes}><Viewer /></CrashBoundary>);
 // A file or folder the app was started with comes first.
 shell.onOpenPaths(([path]) => path !== undefined && void app.open(path));
 await app.openLastFolderIfWanted();

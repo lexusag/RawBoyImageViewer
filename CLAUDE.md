@@ -168,6 +168,7 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
       chain, and undoes them together with moves (`FileMoves`: a photo's files move together or not at all, under one suffix). `SidecarFiles`
       reads and writes the XMP: one that isn't valid UTF-8 is never written over.
       - What a read says is taken only when nothing changed the photo since it started (`newest`), and never over what is still unwritten.
+      - Finished writes are told of together (`wrote`, 100 ms): drawing after each of 20,000 took 80 s.
       - `isOwnChange` goes by path, for 2 s after each write and move. A new sidecar may be missing in a listing that began before it (`made`).
       - An online-only file isn't read for its orientation: a guess until the photo is turned.
       - Moves to the Recycle Bin go through `AppModel.recycle`, which asks (`question`, shown by `RecycleDialog`; all keys rest meanwhile)
@@ -224,6 +225,13 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
     `thumbnails.rs` keeps JPEGs in `cache\thumbnails`, 1 GB, the oldest out.
   - `crates/rawboy-shell` is `ShellHost`, for both apps: `rawboy_shell::add(builder)` before any other plugin, a window called
     `main`, `rawboy-shell:default`. Rust tells the page things over one channel (`Event`), kept until the page connects.
+    - `crash.rs` keeps reports in `%LOCALAPPDATA%\<identifier>\crash`: the page's crashes and errors, panics, the last steps (`note`, `TauriCrashReports`), and
+      from Windows' event log what no handler sees (a crash in a DLL). `CrashReport` (ui) tells once and shows the report; nothing is sent.
+      Paths lose the user's name (`clean`).
+    - `processes.rs`: a page whose process died is loaded again (twice in two minutes at most), a dead WebView2 starts the app again, and a stopped
+      graphics process is told as `graphicsStopped`. `CrashBoundary` is for a page that can't be drawn.
+    - While `set_progress` has a fraction, the computer stays awake and signing out shows a reason (`work.rs`).
+    - `memory.rs` tells `lowMemory` before it is too late; `ImageStore.saveMemory` halves the picture cache.
     - Closing: the page is asked, runs its guards and answers `quit`. A page that doesn't answer `closing` within 5 s hangs, and the
       next try closes the window.
     - The menu's keys are only shown: the page has the keyboard, so accelerators there would never fire. The page handles them.
@@ -261,7 +269,7 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
   Elsewhere: clippy with `--target x86_64-pc-windows-msvc` (no linker needed), and the tests with `x86_64-pc-windows-gnu` (MinGW)
   and `CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER=wine`, with `TMPDIR` unset (Wine 9 aborts with it) and `LANG=C.UTF-8`. Wine keeps
   no "offline" attribute and hides links, so `marks_online_only_files` and `follows_links_only_when_asked` fail there; so do
-  `turns_as_the_file_says` (its JPEG codec reads no EXIF), `recycles_and_restores`, `renames_to_another_case` and `replaces_a_file_that_allows_it_while_open` (Wine has no real Recycle Bin
+  `turns_as_the_file_says` (its JPEG codec reads no EXIF), `asks_windows` (no event log), `recycles_and_restores`, `renames_to_another_case` and `replaces_a_file_that_allows_it_while_open` (Wine has no real Recycle Bin
   and older renaming), and in `watching.rs` the tests of an overflow, a deleted folder and a replaced file.
 
 - **Two manifests.** `Packages/Package.swift` is the Viewer app's package (the Xcode project and `swift test --package-path

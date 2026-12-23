@@ -3,7 +3,7 @@
 //   node windows/tools/smoke.mjs windows/target/debug/rawboy-viewer.exe
 //
 // Opens a photo from the command line, rates and turns it, looks at Help, puts a photo into the Recycle Bin, opens a folder by starting
-// the app again, and closes the window. Also checks what a screen reader is told. Prints how long each step took, and ends with 1 when one
+// the app again, crashes the page to see it come back, and closes the window. Also checks what a screen reader is told. Prints how long each step took, and ends with 1 when one
 // fails. Needs a debug build, as only those open the port. Works on a temporary folder.
 import { execFileSync, spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -90,11 +90,13 @@ class Page {
 const app = start(join(folder, 'a.png'));
 const ended = new Promise((done) => app.on('exit', done));
 try {
-  const page = await until('the page is there', async () => {
+  /** The page there is now. */
+  const connect = async () => {
     const pages = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json();
     const found = pages.find(({ type }) => type === 'page');
     return found && Page.at(found.webSocketDebuggerUrl);
-  });
+  };
+  let page = await until('the page is there', connect);
   const says = (text) => async () => (await page.spoken()).find((line) => line.includes(text));
   const rating = (name) => () => existsSync(join(folder, name)) && /xmp:Rating[^-\d]+(-?\d)/.exec(readFileSync(join(folder, name), 'utf8'))?.[1];
 
@@ -122,6 +124,19 @@ try {
   const violations = (await page.spoken()).filter((line) => /^(button|radio|option|treeitem|slider|combobox): $/.test(line));
   if (violations.length > 0) throw new Error(`Without a name for a screen reader: ${violations.join('; ')}`);
   console.log('ok   everything that can be used has a name');
+
+  // Answers nothing, as there is no page any more.
+  void page.send('Page.crash').catch(() => {});
+  await sleep(2000);
+  await until('after a crash the page is back, and says so', async () => {
+    page = await connect();
+    return (await page.spoken()).some((line) => line.includes('stopped unexpectedly'));
+  });
+  await until('with the folder that was open', says('option: c.png, PNG'));
+  await page.evaluate(`[...document.querySelectorAll('.rbv-notice button')].find((button) => button.textContent === 'Show Report').click()`);
+  const report = await until('the report tells what happened', () => page.evaluate(`document.querySelector('.rbv-report')?.textContent.includes('The page stopped') && document.querySelector('.rbv-report').textContent`));
+  console.log(report.split('\n').slice(0, 12).map((line) => `     ${line}`).join('\n'));
+  await page.press('Escape', 0x1b);
 
   // As the close button does.
   execFileSync('taskkill', ['/pid', String(app.pid)]);

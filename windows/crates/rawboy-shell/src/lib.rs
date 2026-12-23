@@ -21,13 +21,18 @@ use tauri_plugin_window_state::StateFlags;
 
 mod apps;
 mod clipboard;
+mod crash;
 mod dialogs;
 mod drag;
 mod main_window;
+mod memory;
 mod menu;
 mod notify;
 mod open;
+mod processes;
+mod work;
 
+pub use crash::note;
 use open::Open;
 
 /// The window all of this is about.
@@ -72,8 +77,14 @@ fn init<R: Runtime>() -> TauriPlugin<R> {
             closing,
             ask_quit,
             quit,
+            crash::crash_note,
+            crash::crash_error,
+            crash::crash_summary,
+            crash::crash_report,
+            crash::crash_seen,
         ])
         .setup(|app, _| {
+            crash::start(app);
             let shell = Shell::default();
             let args: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
             shell.open(open::from_args(&args, &std::env::current_dir().unwrap_or_default()));
@@ -82,11 +93,20 @@ fn init<R: Runtime>() -> TauriPlugin<R> {
             app.on_menu_event(|app, chosen| {
                 app.state::<Shell>().send(Event::Menu { id: chosen.id().0.clone() });
             });
+            let told = app.clone();
+            memory::watch(move || {
+                told.state::<Shell>().send(Event::LowMemory);
+            });
             Ok(())
         })
         .on_window_ready(|window| {
             if window.label() == MAIN {
                 main_window::watch_displays(&window);
+            }
+        })
+        .on_webview_ready(|webview| {
+            if webview.label() == MAIN {
+                processes::watch(&webview);
             }
         })
         .on_event(|app, event| {
@@ -99,6 +119,8 @@ fn init<R: Runtime>() -> TauriPlugin<R> {
         .on_page_load(|webview, page| {
             if webview.label() == MAIN && page.event() == PageLoadEvent::Started {
                 webview.state::<Shell>().disconnect();
+                // What the page before this one was doing ended with it.
+                let _ = set_progress(webview.window(), None);
             }
         })
         .build()
@@ -144,6 +166,14 @@ enum Event {
     },
     /// Files are dragged over the window.
     Drag(Drag),
+    /// Little memory is left on the computer.
+    LowMemory,
+    /// WebView2's graphics process ended, for its [reason]. It starts another one; the page draws again.
+    #[serde(rename_all = "camelCase")]
+    GraphicsStopped {
+        reason: i32,
+        exit_code: i32,
+    },
     /// The user closes the window: the page answers with [`closing`], then perhaps [`quit`].
     Closing,
 }
@@ -280,8 +310,10 @@ async fn drag_files<R: Runtime>(window: Window<R>, paths: Vec<String>) -> Result
     blocking(move || drag::start(window, &paths)).await
 }
 
+/// While there is progress, the computer stays awake, and signing out waits for the user to insist.
 #[command]
 fn set_progress<R: Runtime>(window: Window<R>, fraction: Option<f64>) -> Result<()> {
+    work::set(&window, fraction.is_some());
     main_window::set_progress(&window, fraction)
 }
 

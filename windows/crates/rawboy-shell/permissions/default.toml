@@ -1,5 +1,5 @@
 [default]
-description = "Everything `ShellHost` needs: dialogs, the clipboard, dragging, opening files with other programs, the menu bar, the taskbar, full screen and quitting."
+description = "Everything `ShellHost` needs: dialogs, the clipboard, dragging, opening files with other programs, the menu bar, the taskbar, full screen, quitting and crash reports."
 permissions = [
     "allow-connect",
     "allow-pick",
@@ -20,4 +20,9 @@ permissions = [
     "allow-closing",
     "allow-ask-quit",
     "allow-quit",
+    "allow-crash-note",
+    "allow-crash-error",
+    "allow-crash-summary",
+    "allow-crash-report",
+    "allow-crash-seen",
 ]

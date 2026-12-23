@@ -2,7 +2,7 @@ import { Channel } from '@tauri-apps/api/core';
 import type { Unsubscribe } from '../host/FileHost.ts';
 import { HostError } from '../host/HostError.ts';
 import type {
-  App, Display, FileDrag, FileFilter, MenuChanges, MenuEntry, QuitQuestion, ShellHost, ShellHostCan, ShellWindows,
+  App, Display, FileDrag, FileFilter, GraphicsStop, MenuChanges, MenuEntry, QuitQuestion, ShellHost, ShellHostCan, ShellWindows,
 } from '../host/ShellHost.ts';
 import { commandsOf } from './commands.ts';
 
@@ -22,6 +22,8 @@ type ShellEvent =
     | { phase: 'over'; paths: string[] | null; x: number; y: number; copies: boolean; dropped: boolean }
     | { phase: 'leave' }
   ))
+  | { kind: 'lowMemory' }
+  | ({ kind: 'graphicsStopped' } & GraphicsStop)
   | { kind: 'closing' };
 
 type OpenCallback = (paths: string[], options: Record<string, string[]>) => void;
@@ -44,6 +46,8 @@ export class TauriShellHost implements ShellHost {
   /** What is over the window now: told only when it comes in. */
   private dragged: string[] = [];
   private readonly displayCallbacks = new Set<(displays: Display[]) => void>();
+  private readonly memoryCallbacks = new Set<() => void>();
+  private readonly graphicsCallbacks = new Set<(stop: GraphicsStop) => void>();
   private readonly quitGuards = new Set<QuitGuard>();
   private onCommand: (id: string) => void = () => {};
   private quitting = false;
@@ -75,6 +79,12 @@ export class TauriShellHost implements ShellHost {
         this.tellDrag({ kind: dropped ? 'drop' : 'over', paths: this.dragged, x: x / devicePixelRatio, y: y / devicePixelRatio, copies });
         break;
       }
+      case 'lowMemory':
+        for (const callback of this.memoryCallbacks) callback();
+        break;
+      case 'graphicsStopped':
+        for (const callback of this.graphicsCallbacks) callback(event);
+        break;
       case 'closing':
         void this.quit();
         break;
@@ -181,6 +191,14 @@ export class TauriShellHost implements ShellHost {
     const stop = listen(this.openCallbacks, callback);
     for (const { paths, options } of this.waiting.splice(0)) callback(paths, options);
     return stop;
+  }
+
+  onLowMemory(callback: () => void): Unsubscribe {
+    return listen(this.memoryCallbacks, callback);
+  }
+
+  onGraphicsStopped(callback: (stop: GraphicsStop) => void): Unsubscribe {
+    return listen(this.graphicsCallbacks, callback);
   }
 
   confirmQuit(guard: QuitGuard): Unsubscribe {

@@ -32,6 +32,19 @@ test('drops the least recent over the budget, but frees only what nobody shows',
   expect(hosts.pictures.alive).toBe(0);
 });
 
+test('keeps less when memory is short', async () => {
+  const store = new ImageStore(hosts, { budget: 1_000_000_000 });
+  const shown = await store.image('C:\\a.jpg', 'preview');
+  (await store.image('C:\\b.jpg', 'preview')).release();
+  expect(hosts.pictures.alive).toBe(2);
+  store.saveMemory();
+  expect(hosts.pictures.alive).toBe(1);
+  expect(store.budget).toBe(500_000_000);
+  for (let i = 0; i < 5; i++) store.saveMemory();
+  expect(store.budget).toBe(200_000_000);
+  shown.release();
+});
+
 test('a failure is told to everyone who waits, and tried again next time', async () => {
   const store = new ImageStore(hosts);
   hosts.pictures.fails = () => true;

@@ -18,6 +18,11 @@ const COMMANDS: &[&str] = &[
     "closing",
     "ask_quit",
     "quit",
+    "crash_note",
+    "crash_error",
+    "crash_summary",
+    "crash_report",
+    "crash_seen",
 ];
 
 fn main() {

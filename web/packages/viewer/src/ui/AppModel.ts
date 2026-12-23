@@ -1,4 +1,4 @@
-import { HostError, type FileChange, type FileHost, type QuitQuestion, type SettingsStore, type ShellHost, type Unsubscribe } from '../host/index.ts';
+import { HostError, type CrashReports, type FileChange, type FileHost, type QuitQuestion, type SettingsStore, type ShellHost, type Unsubscribe } from '../host/index.ts';
 import { ImageStore, ThumbnailStore, type PictureHost, type RawDeveloper } from '../imaging/index.ts';
 import { PhotoFileType, SelectionSummary } from '../kit/index.ts';
 import { BrowserModel } from './browser/BrowserModel.ts';
@@ -25,6 +25,8 @@ export interface ViewerHosts {
   raws?: RawDeveloper;
   /** RawBoy Desktop, to edit photos in. */
   handOff?: PhotoHandOff;
+  /** Remembers what is being done, for when it goes wrong. */
+  crashes?: CrashReports;
   /** The app's name and version, for Help. */
   version?: string;
   /** The app's own keys, which come first in Help. */
@@ -98,6 +100,7 @@ export class AppModel extends Observable {
       settings.onChange((key) => key === Keys.cacheLimitMB && applyLimit()),
       hosts.shell?.windows.onDisplaysChanged(() => this.fillsScreen && this.fitToDisplay()) ?? (() => {}),
       hosts.shell?.confirmQuit(() => this.saveBeforeQuit()) ?? (() => {}),
+      hosts.shell?.onLowMemory(() => this.images.saveMemory()) ?? (() => {}),
     ];
   }
 
