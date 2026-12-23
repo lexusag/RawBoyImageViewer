@@ -320,8 +320,11 @@ test('the viewer fills the display with a photo, and gives the window back', asy
   viewer.handle({ kind: 'toggleZoom' });
   await time('all its pixels', async () => viewer.full?.width === 6000 && (await shows(1)));
   page.querySelector('.rbv-viewer canvas')!.setAttribute('data-band', 'next');
-  for (const edge of ['left', 'top', 'right'] as const) viewer.handle({ kind: 'togglePanel', edge });
+  // Pinned: a key opens one at a time.
+  const togglePins = () => (['left', 'top', 'right'] as const).forEach((edge) => viewer.handle({ kind: 'togglePin', edge }));
+  togglePins();
   await expect.poll(() => page.querySelectorAll('.rbv-panel[data-shown=true]').length, { timeout: 2000 }).toBe(3);
+  togglePins();
 
   viewer.close();
   await expect.poll(() => canvas(), { timeout: 2000 }).toBe(null);
