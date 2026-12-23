@@ -72,7 +72,7 @@ const CSS = `
 }
 .rbv-search:focus-within { border-color: var(--rbv-safelight-amber); }
 .rbv-root .rbv-search input { flex: 1; min-width: 0; border: 0; background: none; outline: none; user-select: text; -webkit-user-select: text; }
-.rbv-slider { width: 96px; accent-color: var(--rbv-safelight-amber); }
+.rbv-root .rbv-slider { width: 96px; accent-color: var(--rbv-safelight-amber); }
 
 .rbv-rating { display: flex; align-items: center; gap: 4px; padding: 4px var(--rbv-space-sm); flex: none; }
 .rbv-rating.rbv-compact { gap: 2px; padding: 0; }
