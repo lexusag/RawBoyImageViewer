@@ -3,11 +3,11 @@ import { clamp } from '../../kit/Geometry.ts';
 import type { Range } from '../browser/layout.ts';
 import { Icon, type IconName } from './Icon.tsx';
 
-export function Button({ primary = false, onClick, children }: {
+export function Button({ primary = false, title, onClick, children }: {
   /** The one main thing to do in its area: amber. */
-  primary?: boolean; onClick: () => void; children: ReactNode;
+  primary?: boolean; title?: string; onClick: () => void; children: ReactNode;
 }) {
-  return <button type="button" className={`rbv-button${primary ? ' rbv-primary' : ''}`} onClick={onClick}>{children}</button>;
+  return <button type="button" title={title} className={`rbv-button${primary ? ' rbv-primary' : ''}`} onClick={onClick}>{children}</button>;
 }
 
 /** An icon, amber while its option is [on]; without that it only does something. */

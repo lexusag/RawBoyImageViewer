@@ -1,7 +1,7 @@
 // The photo logic of the Mac Viewer's `RawBoyBrowseKit`, module for module and with its tests. Pure: nothing here may
 // use the DOM, React, Node or a host (`tsconfig.kit.json` checks it).
 export { BottomBand } from './BottomBand.ts';
-export { BytesSource, FileSource, type ByteSource } from './ByteSource.ts';
+export { ascii, BytesSource, FileSource, u16, u32, u8, type ByteSource } from './ByteSource.ts';
 export { CaptureDate } from './CaptureDate.ts';
 export { CollageCanvas, CollageHandle, CollageItem, CollageLayout, type CollageHit } from './CollageLayout.ts';
 export { CropAspect, CropMath, CropRect, type CropHandle } from './CropMath.ts';
@@ -12,6 +12,9 @@ export { EmbeddedPreviews, type Box, type Candidate, type EmbeddedPreview } from
 export { ExifFormat } from './ExifFormat.ts';
 export { Point2D, Rect2D, Size2D } from './Geometry.ts';
 export { ClipWarning, Histogram, type ClipPixel, type Pixels } from './Histogram.ts';
+export {
+  ifdNumbers, ifdValue, jpegSegments, photoIfds, tiffIfds, type Ifd, type IfdValue, type JpegSegment, type PhotoIfds,
+} from './Ifd.ts';
 export { LRUCache } from './LRUCache.ts';
 export { Orientation } from './Orientation.ts';
 export { PhotoFileType } from './PhotoFileType.ts';

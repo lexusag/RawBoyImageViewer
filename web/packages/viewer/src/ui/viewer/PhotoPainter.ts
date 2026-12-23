@@ -1,5 +1,5 @@
 import type { LoadedImage } from '../../imaging/index.ts';
-import { CropRect, DesignTokens, type Rect2D } from '../../kit/index.ts';
+import { ClipWarning, CropRect, DesignTokens, type Rect2D } from '../../kit/index.ts';
 
 /** The sharpening after the downscale to fit, 0 for none: the Mac app's `FitScaler.sharpness`. More puts halos on edges. */
 const SHARPNESS = 0.3;
@@ -79,6 +79,30 @@ void main() {
   result = vec4(encode(c.rgb + uAmount * (dot(c.rgb, LUMA) - blurred)), c.a);
 }`;
 
+/** RawBoy's clipping warning over the photo: the share of a pixel's texels with a channel at 255 red, with all at 1 or below blue. */
+const CLIPPING = `${HEADER}
+uniform vec2 uStep; // texels per pixel of the screen
+const int MOST = 8;
+void main() {
+  ivec2 count = clamp(ivec2(ceil(uStep - 0.001)), ivec2(1), ivec2(MOST));
+  ivec2 last = textureSize(uImage, 0) - 1;
+  vec2 clipped = vec2(0);
+  for (int y = 0; y < count.y; y++) for (int x = 0; x < count.x; x++) {
+    vec2 at = vAt + uStep * ((vec2(x, y) + 0.5) / vec2(count) - 0.5);
+    vec3 c = texelFetch(uImage, clamp(ivec2(floor(at)), ivec2(0), last), 0).rgb;
+    float brightest = max(c.r, max(c.g, c.b));
+    // In linear light: 255, and between 1 and 2.
+    if (brightest > 0.9999) clipped.x += 1.0;
+    else if (brightest < 0.00045) clipped.y += 1.0;
+  }
+  clipped /= float(count.x * count.y);
+  result = vec4(clipped.x * HIGHLIGHT + clipped.y * SHADOW, clipped.x + clipped.y);
+}`.replace('HIGHLIGHT', vec3(ClipWarning.highlightColour)).replace('SHADOW', vec3(ClipWarning.shadowColour));
+
+function vec3(colour: readonly number[]): string {
+  return `vec3(${colour.map((c) => (c / 255).toFixed(4)).join()})`;
+}
+
 interface Program {
   use(): void;
   at(name: string): WebGLUniformLocation | null;
@@ -112,6 +136,7 @@ export class PhotoPainter {
   private readonly draws: Program;
   private readonly lanczos: Program;
   private readonly sharpens: Program;
+  private readonly clipping: Program;
   private readonly between: GLenum;
   private preview: { image: LoadedImage; tiles: Tile[] } | null = null;
   private full: { image: LoadedImage; tiles: Tile[]; waiting: Omit<Tile, 'texture'>[] } | null = null;
@@ -127,6 +152,7 @@ export class PhotoPainter {
     this.draws = this.program(DRAW);
     this.lanczos = this.program(LANCZOS);
     this.sharpens = this.program(SHARPEN);
+    this.clipping = this.program(CLIPPING);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }
 
@@ -167,8 +193,8 @@ export class PhotoPainter {
     return true;
   }
 
-  /** Draws [crop] of the photo into [frame] (device pixels of the canvas, from the top left). */
-  draw(frame: Rect2D | null, crop: CropRect, isFit: boolean): void {
+  /** Draws [crop] of the photo into [frame] (device pixels of the canvas, from the top left), and where it is clipped if asked. */
+  draw(frame: Rect2D | null, crop: CropRect, isFit: boolean, showClipping = false): void {
     const { gl, canvas, preview, full } = this;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -182,12 +208,23 @@ export class PhotoPainter {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, canvas.width, canvas.height);
       this.copy(texture, frame);
+      if (showClipping) this.drawTiles(this.clipping, preview, frame, crop);
       return;
     }
     // Smaller than the preview, that is the better source: the full-size photo would lose lines.
-    const { image: size, tiles } = full?.waiting.length === 0 && !isDownscale ? full : preview;
+    const source = full?.waiting.length === 0 && !isDownscale ? full : preview;
+    this.drawTiles(this.draws, source, frame, crop);
+    if (showClipping) this.drawTiles(this.clipping, source, frame, crop);
+  }
+
+  /** Lays [program]'s picture of the [tiles] over [frame], blended. */
+  private drawTiles(program: Program, { image: size, tiles }: { image: LoadedImage; tiles: readonly Tile[] }, frame: Rect2D, crop: CropRect): void {
+    const { gl, canvas } = this;
     const [scaleX, scaleY] = [frame.width / (size.width * CropRect.width(crop)), frame.height / (size.height * CropRect.height(crop))];
-    this.draws.use();
+    program.use();
+    // The warning counts texels, the photo is filtered between them.
+    const inTexels = program === this.clipping;
+    if (inTexels) gl.uniform2f(program.at('uStep'), 1 / scaleX, 1 / scaleY);
     gl.enable(gl.BLEND);
     // Only what the crop leaves.
     gl.enable(gl.SCISSOR_TEST);
@@ -199,9 +236,10 @@ export class PhotoPainter {
       gl.bindTexture(gl.TEXTURE_2D, tile.texture);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
-      const { before, size: { width, height } } = tile;
+      const { before } = tile;
+      const { width, height } = inTexels ? { width: 1, height: 1 } : tile.size;
       this.quad(
-        this.draws, [left, top, left + tile.width * scaleX, top + tile.height * scaleY],
+        program, [left, top, left + tile.width * scaleX, top + tile.height * scaleY],
         [before.x / width, before.y / height, (before.x + tile.width) / width, (before.y + tile.height) / height],
       );
     }

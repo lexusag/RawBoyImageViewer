@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
-import { DesignTokens, type PanelEdge, type Rating } from '../../kit/index.ts';
+import { DesignTokens, type PanelEdge } from '../../kit/index.ts';
 import { useApp } from '../AppContext.ts';
 import { photoMenu } from '../browser/menus.ts';
-import { spokenRating } from '../browser/pictures.tsx';
+import { ratingText, spokenRating } from '../culling/describe.ts';
 import { useObserved } from '../Observable.ts';
 import { MenuHost, useMenu } from '../theme/Menu.tsx';
 import { ActionPanel } from './ActionPanel.tsx';
@@ -61,7 +61,7 @@ function Viewer() {
   const { app, scale } = useApp();
   const viewer = useObserved(app.viewer);
   const panels = useObserved(viewer.panels);
-  const rating = useObserved(app.sidecars).rating(viewer.current?.id ?? '');
+  const rating = useObserved(app.culling).rating(viewer.current?.id ?? '');
   const openMenu = useMenu();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [isOverBand, setOverBand] = useState(false);
@@ -130,10 +130,4 @@ function FlashPill({ flash: { id, text }, style }: { flash: Flash; style: CSSPro
     return () => clearTimeout(timer);
   }, [id, text]);
   return <div className="rbv-pill" role="status" data-shown={text !== '' && gone !== id} style={style}>{text}</div>;
-}
-
-/** "★★★", "★★ · Pick", "Rejected", or "" when unrated. */
-export function ratingText({ stars, flag }: Rating): string {
-  if (flag === 'reject') return 'Rejected';
-  return ['★'.repeat(stars), flag === 'pick' ? 'Pick' : ''].filter(Boolean).join(' · ');
 }

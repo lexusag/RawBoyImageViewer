@@ -30,7 +30,7 @@ beforeEach(async () => {
   const windows = {
     onDisplaysChanged: () => () => {}, enterFullScreen: async () => void screen.push('fill'), leaveFullScreen: async () => void screen.push('leave'),
   };
-  app = new AppModel({ files: host, pictures, settings: settings(), shell: { can: {}, windows } as unknown as ShellHost });
+  app = new AppModel({ files: host, pictures, settings: settings(), shell: { can: {}, windows, confirmQuit: () => () => {} } as unknown as ShellHost });
   app.browser.sort = 'name';
   await app.browse(FOLDER);
 });
@@ -152,4 +152,55 @@ test('inside a host’s window it leaves the display alone', async () => {
   app.viewer.handle({ kind: 'toggleFullScreen' });
   await shows('a.jpg');
   expect([screen, app.viewer.canFillScreen]).toEqual([[], false]);
+});
+
+test('rating says so and goes on, unless told to stay; undo goes back to the photo', async () => {
+  app.openPhoto('a.jpg');
+  await shows('a.jpg');
+  app.viewer.handle({ kind: 'setStars', stars: 3 });
+  expect(app.viewer.flash.text).toBe('★★★');
+  await shows('b.jpg');
+  app.hosts.settings.set('culling.autoAdvance', false);
+  app.viewer.handle({ kind: 'toggleFlag', flag: 'reject' });
+  expect([app.viewer.flash.text, app.viewer.current!.id]).toEqual(['Rejected', 'b.jpg']);
+  app.viewer.handle({ kind: 'unflag' });
+  expect(app.viewer.flash.text).toBe('Not rated');
+  for (let i = 0; i < 3; i++) {
+    app.viewer.handle({ kind: 'undo' });
+    await vi.waitFor(() => expect(app.viewer.flash.text).toBe('Undone'));
+    app.viewer.say('');
+  }
+  await shows('a.jpg');
+  expect(app.culling.rating('a.jpg').stars).toBe(0);
+  app.viewer.handle({ kind: 'undo' });
+  await vi.waitFor(() => expect(app.viewer.flash.text).toBe('Nothing to undo'));
+});
+
+test('a rating that filters the photo out moves on by one, not two', async () => {
+  app.browser.setRatingFilter('unflagged', 0);
+  app.openPhoto('a.jpg');
+  await shows('a.jpg');
+  app.viewer.handle({ kind: 'toggleFlag', flag: 'reject' });
+  await shows('b.jpg');
+  expect(app.viewer.photos.map((p) => p.id)).toEqual(['b.jpg', 'd.jpg', 'e.jpg', 'f.jpg', 'g.jpg']);
+});
+
+test('turned with a key, the photo is loaded that way', async () => {
+  app.openPhoto('a.jpg');
+  await shows('a.jpg');
+  app.viewer.handle({ kind: 'rotate', clockwise: true });
+  await vi.waitFor(() => expect(app.viewer.shown!.orientation).toBe(6));
+});
+
+test('Delete asks, moves the photo to the Recycle Bin and shows the next one', async () => {
+  app.openPhoto('b.jpg');
+  await shows('b.jpg');
+  app.viewer.handle({ kind: 'moveToTrash' });
+  await vi.waitFor(() => expect(app.question).not.toBeNull());
+  app.question!.answer({ dontAskAgain: false });
+  await shows('d.jpg');
+  await vi.waitFor(() => expect(app.viewer.flash.text).toBe('Moved 1 photo to the Recycle Bin'));
+  app.viewer.handle({ kind: 'undo' });
+  await vi.waitFor(() => expect(app.viewer.photos.map((p) => p.id)).toContain('b.jpg'));
+  expect(app.viewer.flash.text).toBe('Move to the Recycle Bin undone');
 });

@@ -112,8 +112,8 @@ export class PhotoStage {
   }
 
   private draw(): void {
-    const { zoom } = this.session;
-    this.painter?.draw(zoom.frame, zoom.crop, zoom.isFit);
+    const { zoom, showClipping } = this.session;
+    this.painter?.draw(zoom.frame, zoom.crop, zoom.isFit, showClipping);
   }
 
   private listen(): void {

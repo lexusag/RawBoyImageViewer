@@ -52,7 +52,7 @@ export function PhotoList() {
 function Row({ entry, isSelected }: { entry: GridEntry; isSelected: boolean }) {
   const { app } = useApp();
   const { browser } = app;
-  const sidecars = useObserved(app.sidecars);
+  const culling = useObserved(app.culling);
   const onContextMenu = useEntryMenu(entry);
   const row = { className: 'rbv-list-row', 'aria-selected': isSelected, style: { height: ROW_HEIGHT }, onContextMenu };
   if (entry.kind !== 'photo') {
@@ -69,7 +69,7 @@ function Row({ entry, isSelected }: { entry: GridEntry; isSelected: boolean }) {
   return (
     <div {...row}>
       <span className="rbv-list-picture">
-        <PhotoThumbnail photo={photo} orientation={sidecars.orientation(photo.id)} crop={sidecars.crop(photo.id)} />
+        <PhotoThumbnail photo={photo} orientation={culling.orientation(photo.id)} crop={culling.crop(photo.id)} />
       </span>
       <span className="rbv-list-name rbv-ellipsis" title={photo.id}>{photo.id}</span>
       {COLUMNS.map(({ name }) => (
@@ -77,7 +77,7 @@ function Row({ entry, isSelected }: { entry: GridEntry; isSelected: boolean }) {
           {texts[name]}
         </span>
       ))}
-      <span className="rbv-list-rating"><RatingBadge rating={sidecars.rating(photo.id)} /></span>
+      <span className="rbv-list-rating"><RatingBadge rating={culling.rating(photo.id)} /></span>
     </div>
   );
 }

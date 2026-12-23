@@ -1,19 +1,32 @@
 import type { ReactNode } from 'react';
 import type { ViewerCommand } from '../../kit/index.ts';
 import { useApp } from '../AppContext.ts';
+import { RatingControl } from '../culling/RatingControl.tsx';
 import { useObserved } from '../Observable.ts';
+import { Keys, useSetting } from '../settings.ts';
 import { Icon, type IconName } from '../theme/Icon.tsx';
 import { PanelHead } from './PanelHead.tsx';
 
-/** Left edge: what can be done with the photo, each with its key. Rating, turning and the files' actions join with W4.8 to W4.10. */
+/** Left edge: what can be done with the photo, each with its key. Cropping, comparing and more for the files join with W4.9 and W4.10. */
 export function ActionPanel() {
   const { app } = useApp();
   const viewer = useObserved(app.viewer);
+  const culling = useObserved(app.culling);
+  const [autoAdvance, setAutoAdvance] = useSetting<boolean>(app.hosts.settings, Keys.autoAdvance, true);
   const { isFit } = viewer.zoom;
   return (
     <>
       <PanelHead edge="left"><span className="rbv-title">Actions</span></PanelHead>
       <div className="rbv-panel-body rbv-fill">
+        <Section title="Cull">
+          <RatingControl
+            rating={culling.rating(viewer.current?.id ?? '')} onStars={(stars) => viewer.handle({ kind: 'setStars', stars })}
+            onFlag={(flag) => viewer.handle({ kind: 'toggleFlag', flag })}
+          />
+          <Action icon="unflag" title="Unflag" shortcut="U" command={{ kind: 'unflag' }} />
+          <Action icon={autoAdvance ? 'check' : 'checkOff'} title="Next photo after rating" onClick={() => setAutoAdvance(!autoAdvance)} />
+          <Action icon="undo" title="Undo" shortcut="Ctrl+Z" disabled={!culling.canUndo} command={{ kind: 'undo' }} />
+        </Section>
         <Section title="View">
           <Action icon={isFit ? 'zoomIn' : 'shrink'} title={isFit ? 'Zoom to 1:1' : 'Fit to screen'} shortcut="Z" command={{ kind: 'toggleZoom' }} />
           {viewer.canFillScreen && (
@@ -22,6 +35,7 @@ export function ActionPanel() {
               command={{ kind: 'toggleFullScreen' }}
             />
           )}
+          <Action icon="warning" title={viewer.showClipping ? 'Hide clipping' : 'Show clipping'} shortcut="J" command={{ kind: 'toggleClipping' }} />
           {viewer.canDevelop && (
             <Action
               icon={viewer.realPreview ? 'check' : 'checkOff'} title="Develop raws (real preview)" shortcut="R" command={{ kind: 'toggleRealPreview' }}
@@ -33,8 +47,15 @@ export function ActionPanel() {
           <Action icon="first" title="First photo" shortcut="Home" command={{ kind: 'first' }} />
           <Action icon="last" title="Last photo" shortcut="End" command={{ kind: 'last' }} />
         </Section>
-        {app.hosts.files.can.reveal && (
-          <Section title="Files"><Action icon="folder" title="Show in File Explorer" command={{ kind: 'revealFile' }} /></Section>
+        <Section title="Transform">
+          <Action icon="rotateLeft" title="Rotate left" shortcut="[" command={{ kind: 'rotate', clockwise: false }} />
+          <Action icon="rotateRight" title="Rotate right" shortcut="]" command={{ kind: 'rotate', clockwise: true }} />
+        </Section>
+        {(app.canReveal || app.canRecycle) && (
+          <Section title="Files">
+            {app.canReveal && <Action icon="folder" title="Show in File Explorer" command={{ kind: 'revealFile' }} />}
+            {app.canRecycle && <Action icon="bin" title="Move to Recycle Bin" shortcut="Del" command={{ kind: 'moveToTrash' }} />}
+          </Section>
         )}
         <Section title="Viewer"><Action icon="close" title="Close the viewer" shortcut="Esc" command={{ kind: 'close' }} /></Section>
       </div>
@@ -46,10 +67,13 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   return <section><h2 className="rbv-heading">{title}</h2>{children}</section>;
 }
 
-function Action({ icon, title, shortcut, command }: { icon: IconName; title: string; shortcut?: string; command: ViewerCommand }) {
+/** Sends [command] to the viewer, or does what [onClick] says. */
+function Action({ icon, title, shortcut, disabled, command, onClick }: {
+  icon: IconName; title: string; shortcut?: string; disabled?: boolean; command?: ViewerCommand; onClick?: () => void;
+}) {
   const { viewer } = useApp().app;
   return (
-    <button type="button" className="rbv-action" onClick={() => viewer.handle(command)}>
+    <button type="button" className="rbv-action" disabled={disabled} onClick={onClick ?? (() => command && viewer.handle(command))}>
       <Icon name={icon} size={17} /><span>{title}</span>{shortcut && <kbd>{shortcut}</kbd>}
     </button>
   );

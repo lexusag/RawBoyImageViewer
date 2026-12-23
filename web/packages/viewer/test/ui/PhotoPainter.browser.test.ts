@@ -119,3 +119,31 @@ test('without a photo there is only the background', async () => {
   painter.draw(null, CropRect.full, true);
   expectNear(read(5, 5)[0], INK, 0);
 });
+
+const [CLIPPED, CRUSHED] = [[255, 0, 0], [0, 89, 255]] as const;
+
+test.each([true, false])('clipping shows where a channel is at 255 red, and where all are at 1 blue (fit: %s)', async (isFit) => {
+  const [white, almost, black, dark]: Colour[] = [[255, 40, 40], [254, 254, 254], [1, 0, 1], [2, 1, 1]];
+  const at = (x: number, y: number) => (y < 300 ? (x < 400 ? white : almost) : x < 400 ? black : dark);
+  painter.setPreview(await photo(800, 600, at));
+  const frame = { x: 0, y: 0, width: 400, height: 300 };
+  painter.draw(frame, CropRect.full, isFit, true);
+  expectNear(read(50, 50)[0], CLIPPED);
+  expectNear(read(350, 50)[0], almost);
+  expectNear(read(50, 250)[0], CRUSHED);
+  expectNear(read(350, 250)[0], dark);
+  painter.draw(frame, CropRect.full, isFit);
+  expectNear(read(50, 50)[0], white);
+});
+
+test('a clipped pixel lost in the downscale still shows, and in the full-size photo it is in its place', async () => {
+  const at = (x: number, y: number): Colour => (x === 2100 && y === 1002 ? [255, 255, 255] : [100, 100, 100]);
+  painter.setPreview(await photo(1600, 1200, (x, y) => (x === 801 && y === 402 ? [255, 255, 255] : [100, 100, 100]), { of: [4000, 3000] }));
+  painter.draw({ x: 0, y: 0, width: 400, height: 300 }, CropRect.full, true, true);
+  const [[red, green]] = read(200, 100);
+  expect(red - green).toBeGreaterThan(8);
+  painter.setFull(await photo(4000, 3000, at));
+  while (painter.uploadMore());
+  painter.draw({ x: -2000, y: -900, width: 4000, height: 3000 }, CropRect.full, false, true);
+  expect([read(100, 102)[0], read(99, 102)[0], read(101, 102)[0], read(100, 101)[0]]).toEqual([CLIPPED, ...Array(3).fill([100, 100, 100])]);
+});

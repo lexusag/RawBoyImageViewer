@@ -6,7 +6,7 @@ import { SharedBuffers, TauriFileHost, TauriPictures, TauriShellHost, type Share
 import { fileHostContract } from '../../src/host/contract.ts';
 import { LocalStorageSettings } from '../../src/host/index.ts';
 import { ImageStore, ThumbnailStore, type PictureRequest } from '../../src/imaging/index.ts';
-import { EmbeddedPreviews } from '../../src/kit/index.ts';
+import { EmbeddedPreviews, XmpSidecar } from '../../src/kit/index.ts';
 import { AppModel, BrowserRoot } from '../../src/ui/index.ts';
 import { runAll } from './tinyVitest.ts';
 
@@ -324,6 +324,7 @@ test('the viewer fills the display with a photo, and gives the window back', asy
   const togglePins = () => (['left', 'top', 'right'] as const).forEach((edge) => viewer.handle({ kind: 'togglePin', edge }));
   togglePins();
   await expect.poll(() => page.querySelectorAll('.rbv-panel[data-shown=true]').length, { timeout: 2000 }).toBe(3);
+  await expect.poll(() => page.querySelectorAll('.rbv-histogram path').length, { timeout: 2000 }).toBe(3);
   togglePins();
 
   viewer.close();
@@ -336,6 +337,52 @@ test('the viewer fills the display with a photo, and gives the window back', asy
   page.remove();
   document.removeEventListener('securitypolicyviolation', onRefused);
   expect(refused).toEqual([]);
+});
+
+test('culling: ratings beside the photos, rejects to _bin, photos to the Recycle Bin, and all of it undone', async () => {
+  const folder = await newFolder();
+  const photo = await jpeg(60, 40, (c) => c.fillRect(0, 0, 60, 40));
+  for (const name of ['a.jpg', 'Київ.jpg', 'c.jpg', 'c.dng']) await host.writeFileAtomic(host.paths.join(folder, name), photo);
+  const app = new AppModel({ files: host, pictures, shell, settings: new LocalStorageSettings('contract.') });
+  const { culling, browser } = app;
+  await app.browse(folder);
+  const files = async (path = folder) => (await host.listFolder(path)).filter((e) => e.kind === 'file').map((e) => e.name).sort();
+  const sidecar = async (name: string) => new TextDecoder().decode(await host.readFile(host.paths.join(folder, name)));
+  const all = ['a.jpg', 'a.xmp', 'c.dng', 'c.jpg', 'c.xmp', 'Київ.jpg', 'Київ.xmp'].sort();
+
+  culling.setStars(['a.jpg'], 4);
+  culling.toggleFlag(['Київ.jpg'], 'pick');
+  culling.toggleFlag(['c.dng'], 'reject');
+  await culling.rotate(['a.jpg'], true);
+  await expect.poll(async () => (await files()).join(), { timeout: 5000 }).toBe(all.join());
+  await culling.finishWrites();
+  expect(await sidecar('a.xmp')).toBe(XmpSidecar.writeOrientation(XmpSidecar.write(null, { stars: 4, flag: null }), 6));
+  expect(await sidecar('Київ.xmp')).toBe(XmpSidecar.write(null, { stars: 0, flag: 'pick' }));
+
+  await culling.moveRejectsToBin(() => browser.visible);
+  expect(culling.message).toBe('Moved 1 reject to _bin');
+  expect(await files(host.paths.join(folder, '_bin'))).toEqual(['c.dng', 'c.jpg', 'c.xmp']);
+  expect(browser.photos.length).toBe(2);
+  await app.undo();
+  expect(await files()).toEqual(all);
+
+  const start = performance.now();
+  const recycled = app.recycle(['Київ.jpg', 'c.dng']);
+  await expect.poll(() => app.question !== null, { timeout: 5000 }).toBe(true);
+  app.question!.answer({ dontAskAgain: false });
+  await recycled;
+  expect(culling.message).toBe('Moved 2 photos to the Recycle Bin');
+  await report(`     2 photos, 5 files, to the Recycle Bin: ${Math.round(performance.now() - start)} ms`);
+  expect(await files()).toEqual(['a.jpg', 'a.xmp']);
+  await app.undo();
+  expect(await files()).toEqual(all);
+  await expect.poll(() => culling.rating('c.dng').flag, { timeout: 5000 }).toBe('reject');
+
+  // Another app rates it: once ours are no longer its news.
+  await new Promise((resolve) => setTimeout(resolve, 2200));
+  await host.writeFileAtomic(host.paths.join(folder, 'a.xmp'), new TextEncoder().encode(XmpSidecar.write(null, { stars: 1, flag: null })));
+  await expect.poll(() => culling.rating('a.jpg').stars, { timeout: 5000 }).toBe(1);
+  app.dispose();
 });
 
 test('dialogs give nothing when cancelled', async () => {
