@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from 'vitest';
-import { ImageStore } from '../../src/imaging/index.ts';
+import { ImageStore, type PictureRequest } from '../../src/imaging/index.ts';
 import { memoryHosts, raf } from './fakes.ts';
 
 let hosts: ReturnType<typeof memoryHosts>;
@@ -117,6 +117,31 @@ test("shows the camera's JPEG of a raw where it is large enough", async () => {
   expect(pictures.asked.at(-1)!.request).toEqual({ part, orientation: 1 });
   await expect(alone.image('C:\\none.dng', 'preview')).rejects.toMatchObject({ code: 'unsupported' });
   await expect(alone.image('C:\\large.raf', 'developed')).rejects.toMatchObject({ code: 'unsupported' });
+});
+
+test("a picture only the app can decode comes before developing, if it is large enough", async () => {
+  const { files, pictures } = hosts;
+  for (const name of ['large.raf', 'jxl.dng', 'tiny.dng']) await files.writeFileAtomic(`C:\\${name}`, name === 'large.raf' ? raf(6000, 4000) : new Uint8Array(64));
+  const asked: string[] = [];
+  const raws = {
+    develop: pictures.develop.bind(pictures),
+    async preview(path: string, request: PictureRequest) {
+      asked.push(path);
+      if (path.endsWith('tiny.dng')) return { ...(await pictures.decode(path, request)), fullWidth: 1024, fullHeight: 683 };
+      return { ...(await pictures.decode(path, request)), fullWidth: 6000, fullHeight: 4000 };
+    },
+  };
+  const store = new ImageStore({ ...hosts, raws }, { previewPixels: 3840 });
+  const last = async (path: string) => {
+    (await store.image(path, 'preview')).release();
+    return pictures.asked.at(-1)!.request;
+  };
+  expect(await last('C:\\large.raf')).toMatchObject({ part: expect.anything() });
+  expect(asked).toEqual([]);
+  expect(await last('C:\\jxl.dng')).toEqual({ maxPixels: 3840 });
+  expect(await last('C:\\tiny.dng')).toEqual({ developed: true, maxPixels: 3840 });
+  store.clear();
+  expect(pictures.alive).toBe(0);
 });
 
 test('knows whether every pixel is there', async () => {

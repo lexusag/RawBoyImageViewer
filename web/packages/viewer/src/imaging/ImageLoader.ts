@@ -30,8 +30,8 @@ const orientationOf = ({ jpegOrientation, rawOrientation }: EmbeddedPreview) => 
 export const partOf = ({ offset, length }: EmbeddedPreview) => ({ offset, length });
 
 /**
- * A photo at screen size: its longest edge is at most [maxPixels]. Raws show the camera's JPEG where it is large enough;
- * others are developed, or show whatever picture they have.
+ * A photo at screen size: its longest edge is at most [maxPixels]. Raws show the camera's JPEG where it is large enough, or
+ * a picture inside that only the app can decode; others are developed, or show whatever picture they have.
  */
 export async function loadPreview(
   hosts: ImagingHosts, path: string, { maxPixels, orientation }: { maxPixels: number; orientation?: number },
@@ -45,6 +45,9 @@ export async function loadPreview(
     return showEmbedded(embedded);
   }
   if (raws) {
+    const own = await raws.preview?.(path, { maxPixels, orientation }).catch(() => null);
+    if (own && Math.max(own.fullWidth, own.fullHeight) >= Math.min(maxPixels, MIN_EMBEDDED_PREVIEW)) return own;
+    own?.release();
     try {
       return await raws.develop(path, { maxPixels, orientation });
     } catch (e) {

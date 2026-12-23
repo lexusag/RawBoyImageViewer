@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, OnceLock};
 
-use tauri::ipc::Response;
+use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{command, AppHandle, Runtime, State, Webview};
 
 use super::{blocking, cache_path, CacheKind, SharedBytes, SharedRef};
@@ -104,6 +104,21 @@ pub async fn make_thumbnail<R: Runtime>(
         Ok(Response::new(jpeg))
     };
     thumbnails.with(&app, work).await
+}
+
+/// Keeps a JPEG the page made. It is the request's body, with its key in a header.
+#[command]
+pub async fn keep_thumbnail<R: Runtime>(
+    app: AppHandle<R>,
+    thumbnails: State<'_, Thumbnails>,
+    request: Request<'_>,
+) -> Result<()> {
+    let key = request.headers().get("key").and_then(|k| k.to_str().ok()).map(str::to_string);
+    let (InvokeBody::Raw(jpeg), Some(key)) = (request.body(), key) else {
+        return Err(HostError::new(ErrorCode::Invalid, "A thumbnail needs its key and its bytes"));
+    };
+    let jpeg = jpeg.clone();
+    thumbnails.with(&app, move |cache| cache.write(&key, &jpeg)).await
 }
 
 #[command]

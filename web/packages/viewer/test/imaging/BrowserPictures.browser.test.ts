@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { MemoryFileHost } from '../../src/host/index.ts';
-import { BrowserPictures } from '../../src/imaging/index.ts';
+import { BrowserPictures, ThumbnailStore } from '../../src/imaging/index.ts';
 import { EmbeddedPreviews } from '../../src/kit/index.ts';
 
 /** Four quarters: red, green, blue and white from the top left, as a JPEG with [orientation]. */
@@ -42,4 +42,31 @@ test('decodes upright, at the size that is needed', async () => {
   expect(await pictures.cachedThumbnail('a')).not.toBe(null);
   await files.writeFileAtomic('/b.jpg', new Uint8Array(10));
   await expect(pictures.decode('/b.jpg', {})).rejects.toMatchObject({ code: 'unsupported' });
+});
+
+test('thumbnails of raws that only the app can show are cropped, kept and freed', async () => {
+  const files = new MemoryFileHost();
+  await files.writeFileAtomic('/a.jpg', await quarters(400, 200, 1));
+  for (const name of ['own.dng', 'bare.dng']) await files.writeFileAtomic(`/${name}`, new Uint8Array(64));
+  const pictures = new BrowserPictures(files);
+  let alive = 0;
+  const developed: string[] = [];
+  const picture = async (request: { maxPixels?: number }) => {
+    const made = await pictures.decode('/a.jpg', request);
+    alive++;
+    return { ...made, release: () => (alive--, made.release()) };
+  };
+  const raws = {
+    develop: (path: string, request: object) => (developed.push(path), picture(request)),
+    preview: async (path: string, request: object) => (path === '/own.dng' ? picture(request) : null),
+  };
+  const photo = (path: string) => ({ path, size: 64, modified: 1, onlineOnly: false, crop: { left: 0.5, top: 0, right: 1, bottom: 1 } });
+  for (const path of ['/own.dng', '/bare.dng']) {
+    const { url } = (await new ThumbnailStore({ files, pictures, raws }, { pixels: 100 }).thumbnail(photo(path)))!;
+    const image = await createImageBitmap(await (await fetch(url)).blob());
+    expect([image.width, image.height, corners(image)], path).toEqual([50, 50, 'ggww']);
+    // The next start finds it.
+    expect(await new ThumbnailStore({ files, pictures }, { pixels: 100 }).thumbnail(photo(path))).not.toBe(null);
+  }
+  expect([developed, alive]).toEqual([['/bare.dng'], 0]);
 });

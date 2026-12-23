@@ -7,8 +7,8 @@ import { installStyles } from './theme/styles.ts';
 
 const INTERVALS = Array.from({ length: SlideshowOrder.maxSeconds }, (_, i) => i + SlideshowOrder.minSeconds);
 
-/** The Viewer's settings, for the app's own settings window or page. */
-export function SettingsPanel({ app }: { app: AppModel }) {
+/** The Viewer's settings, for the app's own settings window or page. [sizesItself]: off where the app sizes the whole page. */
+export function SettingsPanel({ app, sizesItself = true }: { app: AppModel; sizesItself?: boolean }) {
   const { settings, pictures } = app.hosts;
   useLayoutEffect(installStyles, []);
   const [, setScale] = useSetting<number>(settings, Keys.uiScale, 1);
@@ -30,11 +30,13 @@ export function SettingsPanel({ app }: { app: AppModel }) {
   };
   return (
     <div className="rbv-root rbv-settings">
-      <Line label="Interface size">
-        <select className="rbv-select" value={interfaceScale(settings)} onChange={(e) => setScale(Number(e.target.value))}>
-          {UI_SCALES.map((scale) => <option key={scale} value={scale}>{Math.round(scale * 100)}%</option>)}
-        </select>
-      </Line>
+      {sizesItself && (
+        <Line label="Interface size">
+          <select className="rbv-select" value={interfaceScale(settings)} onChange={(e) => setScale(Number(e.target.value))}>
+            {UI_SCALES.map((scale) => <option key={scale} value={scale}>{Math.round(scale * 100)}%</option>)}
+          </select>
+        </Line>
+      )}
       <Line label="Open the last folder at launch">
         <input type="checkbox" checked={openLast} onChange={(e) => setOpenLast(e.target.checked)} />
       </Line>

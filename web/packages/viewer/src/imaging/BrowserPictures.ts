@@ -57,6 +57,10 @@ export class BrowserPictures implements PictureHost {
     return jpeg;
   }
 
+  async keepThumbnail(key: string, jpeg: Blob): Promise<void> {
+    this.thumbnails.set(key, jpeg);
+  }
+
   async thumbnailCacheSize(): Promise<number> {
     return [...this.thumbnails.values()].reduce((sum, jpeg) => sum + jpeg.size, 0);
   }

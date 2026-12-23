@@ -29,9 +29,9 @@ test.each([['browser', ['Browser', 'Rating (browser and viewer)']], ['viewer', [
 
 test('leaves out what isn’t there', () => {
   const texts = (abilities: Parameters<typeof helpSections>[0]) => helpSections(abilities).flatMap(({ items }) => items.map(({ keys, text }) => `${keys}: ${text}`)).join('\n');
-  expect(texts(all)).toContain('E: Open in RawBoy Desktop');
+  expect(texts(all)).toContain('E: Edit in RawBoy Pro');
   const few = texts({ canDevelop: false, canSendToRawBoy: false, canFillScreen: false });
-  expect(few).not.toContain('RawBoy Desktop');
+  expect(few).not.toContain('RawBoy Pro');
   expect(few).not.toMatch(/^R: |^F · F11/m);
   expect(few).toContain('E: Open with another program');
 });

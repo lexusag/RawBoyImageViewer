@@ -203,6 +203,10 @@ test('a folder of 24 MP photos: previews, then thumbnails, then thumbnails from 
   await image.decode();
   expect([image.naturalWidth, image.naturalHeight]).toEqual([480, 320]);
 
+  const key = 'fedcba9876543210';
+  await pictures.keepThumbnail(key, new Blob([noise.subarray(0, 1000)]));
+  expect((await pictures.cachedThumbnail(key))!.size).toBe(1000);
+
   await pictures.limitThumbnailCache(0);
   expect(await pictures.thumbnailCacheSize()).toBe(0);
   await pictures.limitThumbnailCache(1e9);

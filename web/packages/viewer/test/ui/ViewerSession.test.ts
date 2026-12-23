@@ -154,6 +154,18 @@ test('inside a host’s window it leaves the display alone', async () => {
   expect([screen, app.canFillScreen]).toEqual([[], false]);
 });
 
+test('one opening can go the other way than the option says', async () => {
+  app.options = { ...app.options, viewerInHostWindow: true };
+  app.browser.select('a.jpg');
+  app.openTheOtherWay();
+  await shows('a.jpg');
+  expect([screen.at(-1), app.fillsScreen]).toEqual(['fill', true]);
+  app.closeViews();
+  expect([app.fillsScreen, app.viewer.isOpen]).toEqual([false, false]);
+  app.openPhoto('a.jpg');
+  expect([app.fillsScreen, app.canFillScreen]).toEqual([false, false]);
+});
+
 test('rating says so and goes on, unless told to stay; undo goes back to the photo', async () => {
   app.openPhoto('a.jpg');
   await shows('a.jpg');

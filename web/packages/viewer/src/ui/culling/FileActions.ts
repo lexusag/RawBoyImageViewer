@@ -476,7 +476,7 @@ export class FileActions extends Observable {
     await this.app.culling.finishWrites();
     await handOff.openInEditor(photo.path).then(
       () => this.say(photos.length > 1 ? `Opening ${photo.id} only: RawBoy Pro takes one photo at a time` : `Opening ${photo.id} in RawBoy Pro`),
-      (e: unknown) => this.say(`Couldn’t open RawBoy Desktop: ${reasonOf(e)}`),
+      (e: unknown) => this.say(`Couldn’t open it in RawBoy Pro: ${reasonOf(e)}`),
     );
   }
 

@@ -47,6 +47,8 @@ export interface PictureHost {
   cachedThumbnail(key: string): Promise<Blob | null>;
   /** Makes a thumbnail, as JPEG, and keeps it as [key], up to 64 hexadecimal digits in lower case. */
   makeThumbnail(path: string, key: string, request: ThumbnailRequest): Promise<Blob>;
+  /** Keeps a thumbnail made elsewhere, a JPEG, as [key]. */
+  keepThumbnail(key: string, jpeg: Blob): Promise<void>;
 
   /** The bytes that all kept thumbnails take. */
   thumbnailCacheSize(): Promise<number>;
@@ -59,4 +61,9 @@ export interface PictureHost {
 export interface RawDeveloper {
   /** The raw as shot, with its longest edge at most [maxPixels], in [orientation] (left out: its own). */
   develop(path: string, request: Omit<PictureRequest, 'part'>): Promise<Picture>;
+  /**
+   * The same from a picture inside the raw that the host's codecs don't know (JPEG XL), when it has one larger than its
+   * JPEG; null when it hasn't.
+   */
+  preview?(path: string, request: Omit<PictureRequest, 'part'> & { maxPixels: number }): Promise<Picture | null>;
 }

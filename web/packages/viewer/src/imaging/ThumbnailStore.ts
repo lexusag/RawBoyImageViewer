@@ -1,6 +1,7 @@
 import { CropRect, LRUCache } from '../kit/index.ts';
 import { embeddedPreview, partOf, typeOf, type ImagingHosts } from './ImageLoader.ts';
-import type { ThumbnailRequest } from './Pictures.ts';
+import { drawable, jpegOf } from './pictureCanvas.ts';
+import type { Picture, ThumbnailRequest } from './Pictures.ts';
 import { WorkGate } from './WorkGate.ts';
 
 /** A photo as the folder's listing gives it, and what its sidecar says. */
@@ -25,6 +26,9 @@ export interface Thumbnail {
 /** RawBoy Browser's grid uses the smallest preview of at least 400 px. */
 const MIN_EMBEDDED = 400;
 
+/** The JPEG quality of those made here; the hosts have the same. */
+const QUALITY = 0.85;
+
 /** The JPEGs kept in memory: some thousands. */
 const BUDGET = 128_000_000;
 
@@ -37,6 +41,8 @@ export class ThumbnailStore {
   private readonly cache: LRUCache<string, Thumbnail>;
   private readonly inFlight = new Map<string, Promise<Thumbnail | null>>();
   private readonly gate: WorkGate;
+  /** Raws are developed one at a time: each takes the whole computer, and hundreds of MB. */
+  private readonly developing = new WorkGate(1);
 
   constructor(private readonly hosts: ImagingHosts, { pixels = 480, budget = BUDGET, atOnce = decodesAtOnce() } = {}) {
     this.pixels = pixels;
@@ -85,9 +91,14 @@ export class ThumbnailStore {
     const kept = await pictures.cachedThumbnail(name);
     if (kept || photo.onlineOnly) return kept;
     let last: unknown;
-    for await (const request of this.ways(photo)) {
+    for await (const way of this.ways(photo)) {
       try {
-        return await pictures.makeThumbnail(photo.path, name, request);
+        if (typeof way !== 'function') return await pictures.makeThumbnail(photo.path, name, way);
+        const picture = await way();
+        if (!picture) continue;
+        const jpeg = await thumbnailOf(picture, photo.crop);
+        await pictures.keepThumbnail(name, jpeg).catch(() => {});
+        return jpeg;
       } catch (e) {
         last = e;
       }
@@ -95,8 +106,9 @@ export class ThumbnailStore {
     throw last;
   }
 
-  /** How a thumbnail of [photo] could be made, best first. */
-  private async *ways({ path, size, orientation, crop }: ThumbnailSource): AsyncGenerator<ThumbnailRequest> {
+  /** How a thumbnail of [photo] could be made, best first: by the host, or from a picture the app has to make. */
+  private async *ways({ path, size, orientation, crop }: ThumbnailSource): AsyncGenerator<ThumbnailRequest | (() => Promise<Picture | null>)> {
+    const { raws } = this.hosts;
     const wanted = { maxPixels: this.pixels, orientation, crop };
     switch (typeOf(this.hosts.files, path)) {
       case 'raw': {
@@ -104,8 +116,11 @@ export class ThumbnailStore {
         const jpeg = embedded && { ...wanted, part: partOf(embedded.preview), orientation: orientation ?? embedded.orientation };
         const large = embedded && Math.max(embedded.preview.width, embedded.preview.height) >= MIN_EMBEDDED;
         if (jpeg && large) yield jpeg;
+        const asked = { maxPixels: this.pixels, orientation };
+        if (raws?.preview) yield () => raws.preview!(path, asked);
         // Windows shows it upright by itself, and knows nothing of sidecars.
         if (orientation === undefined) yield { ...wanted, system: true };
+        if (raws) yield () => this.developing.run(() => raws.develop(path, asked));
         if (jpeg && !large) yield jpeg;
         break;
       }
@@ -121,6 +136,21 @@ export class ThumbnailStore {
   private describe({ path, size, modified, orientation, crop }: ThumbnailSource): string {
     const cut = crop ? [crop.left, crop.top, crop.right, crop.bottom].join() : '';
     return ['v1', path, size ?? -1, modified ?? -1, this.pixels, orientation ?? 0, cut].join('|');
+  }
+}
+
+/** What [crop] keeps of [picture], as JPEG; frees the picture. */
+async function thumbnailOf(picture: Picture, crop: CropRect = CropRect.full): Promise<Blob> {
+  try {
+    const { width, height } = picture;
+    const bitmap = await drawable(picture);
+    const [w, h] = [(crop.right - crop.left) * width, (crop.bottom - crop.top) * height].map((edge) => Math.max(1, Math.round(edge)));
+    const canvas = new OffscreenCanvas(w, h);
+    canvas.getContext('2d')!.drawImage(bitmap, -Math.round(crop.left * width), -Math.round(crop.top * height));
+    bitmap.close();
+    return new Blob([await jpegOf(canvas, QUALITY)], { type: 'image/jpeg' });
+  } finally {
+    picture.release();
   }
 }
 

@@ -26,6 +26,10 @@ export class TauriPictures implements PictureHost {
     return blob(await call<ArrayBuffer>('make_thumbnail', { path, key, request: { ...request, system } }));
   }
 
+  async keepThumbnail(key: string, jpeg: Blob): Promise<void> {
+    await call('keep_thumbnail', new Uint8Array(await jpeg.arrayBuffer()), { key });
+  }
+
   thumbnailCacheSize(): Promise<number> {
     return call('thumbnail_cache_size');
   }

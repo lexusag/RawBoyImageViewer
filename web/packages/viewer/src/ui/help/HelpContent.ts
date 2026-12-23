@@ -21,6 +21,7 @@ const item = (keys: string, text: string): HelpItem => ({ keys, text });
 /** Every key and gesture, by place: the Mac's `HelpContent`. Keep it in step with the controls (`HelpContent.test.ts` compares the keys). */
 export function helpSections({ canDevelop, canSendToRawBoy, canFillScreen }: HelpAbilities): HelpSection[] {
   const only = (isThere: boolean, ...items: HelpItem[]) => (isThere ? items : []);
+  const editing = canSendToRawBoy ? 'Edit in RawBoy Pro' : 'Open with another program';
   return [
     {
       title: 'Browser',
@@ -36,6 +37,7 @@ export function helpSections({ canDevelop, canSendToRawBoy, canFillScreen }: Hel
         item('Ctrl+↑ · Backspace', 'Up a folder'),
         item('Ctrl+Shift+N', 'New folder'),
         item('S', 'Slideshow from the selection'),
+        item('E', editing),
         item('Drag photos', 'Out to File Explorer or another program, or onto a folder'),
         item('Drop files', 'Copies them into the open folder, or the folder they are dropped on'),
         item('Right-click · Shift+F10', 'Everything for the photo or the selection'),
@@ -72,7 +74,7 @@ export function helpSections({ canDevelop, canSendToRawBoy, canFillScreen }: Hel
         item('J', 'Show clipped highlights red, crushed shadows blue'),
         item('S', 'Slideshow (move the pointer for its interval and order; S or Esc stops)'),
         ...only(canFillScreen, item('F · F11', 'Fill the screen, or show in the window')),
-        item('E', canSendToRawBoy ? 'Open in RawBoy Desktop' : 'Open with another program'),
+        item('E', editing),
         item('Esc · G · Enter', 'Close the panels, then back to the browser'),
       ],
     },

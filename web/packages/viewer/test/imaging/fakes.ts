@@ -49,6 +49,10 @@ export class FakePictures implements PictureHost, RawDeveloper {
     return jpeg;
   }
 
+  async keepThumbnail(key: string, jpeg: Blob): Promise<void> {
+    this.kept.set(key, jpeg);
+  }
+
   thumbnailCacheSize = async () => 0;
   limitThumbnailCache = async () => {};
   clearThumbnailCache = async () => {};

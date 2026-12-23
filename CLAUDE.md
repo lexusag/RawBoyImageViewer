@@ -136,14 +136,16 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
     decoding is a `PictureHost`'s: `TauriPictures` (Windows' codecs, `picture.rs`), or `BrowserPictures` (tests, pages without a host).
     - Pictures aren't JavaScript's memory: whoever gets a `LoadedImage` from the store has to `release()` it once.
     - Raws never go to Windows' codecs whole: the TIFF one takes many of them for their tiny first picture. They show their embedded JPEG, or
-      what a `RawDeveloper` (the app's) gives.
+      what a `RawDeveloper` (the app's) gives: `preview` is a picture inside that only the app can decode (JPEG XL), `develop` the raw as shot. Thumbnails
+      made that way go to the disk cache through `PictureHost.keepThumbnail`.
     - An orientation passed along is always the photo's whole one (a sidecar's, or a raw's own), not a turn on top.
     - `PhotoMetadata` (the panel's fields) and `FullMetadata` (every tag) read the headers themselves (`PhotoHeaders`: JPEG, TIFF and raws, PNG, WebP,
       HEIC/AVIF), never the whole file. Makers' notes are only named.
     - `ThumbnailStore`'s key starts with a number: raise it when how thumbnails are made changes. There are no EXIF thumbnails (Mac trap below): a
       small decode is fast enough.
   - `src/ui/` (`@rawboy/viewer/ui`) is `ViewerUI` in React, as far as it is ported: `AppModel` (the app makes it from its hosts and
-    keeps it), `BrowserRoot`, `SettingsPanel`. The settings' names are the Mac's (`settings.ts`).
+    keeps it), `BrowserRoot`, `SettingsPanel` (`sizesItself={false}` in an app with an interface size of its own). The settings' names are the Mac's (`settings.ts`).
+    `ViewerHosts.help` are the app's own keys, first in Help.
     - State is in classes that extend `Observable` (`changed()` after a change); components read them with `useObserved`.
     - The styles are a string (`theme/styles.ts`) put into a constructed style sheet: the package is built by `tsc` alone, and the apps' CSPs
       refuse inline style sheets. Every class starts with `rbv-`; colours only from the tokens' variables.
@@ -152,7 +154,7 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
     - `viewer/` is the full-screen viewer. `ViewerSession` (photos, commands, loading, prefetch), `PhotoZoom` (over the Kit's `ZoomMath`),
       `PointerInput` (mouse, touchpad, touch → `ViewerCommand`) and `EdgePanels` (`EdgeZones` with timers, pins) know no DOM and are tested without one.
       - There is no second window: the viewer lies over the browser and the shell makes the window itself fill the display. With
-        `viewerInHostWindow` it stays in its host's area.
+        `viewerInHostWindow` it stays in its host's area; `openTheOtherWay()` is for one opening.
       - `PhotoPainter` (WebGL2) draws. Fit is a Lanczos-3 copy of the preview at exactly the pixels it takes, sharpened in linear light
         (`SHARPNESS`, the twin of `FitScaler.sharpness`). The full photo goes up as 2048 px tiles, one a frame, and shows once all are there.
       - The canvas is empty again after its frame: tests read it in a `requestAnimationFrame` after the viewer's own.
