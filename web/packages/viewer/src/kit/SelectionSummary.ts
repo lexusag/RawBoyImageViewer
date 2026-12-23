@@ -18,6 +18,10 @@ const counted = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
  * and the total size is shown when at least one file is selected.
  */
 export const SelectionSummary = {
+  fileSize,
+  /** "1 photo", "2 photos" */
+  counted,
+
   text(selected: { files: number; folders: number; bytes?: number | null }): string {
     const { files, folders, bytes } = selected;
     const parts: string[] = [];

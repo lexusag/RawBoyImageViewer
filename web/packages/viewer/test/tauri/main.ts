@@ -1,9 +1,13 @@
 import { invoke } from '@tauri-apps/api/core';
+import { createElement } from 'react';
+import { createRoot } from 'react-dom/client';
 import { expect, test } from 'vitest';
 import { SharedBuffers, TauriFileHost, TauriPictures, TauriShellHost, type SharedRef } from '../../src/host-tauri/index.ts';
 import { fileHostContract } from '../../src/host/contract.ts';
+import { LocalStorageSettings } from '../../src/host/index.ts';
 import { ImageStore, ThumbnailStore, type PictureRequest } from '../../src/imaging/index.ts';
 import { EmbeddedPreviews } from '../../src/kit/index.ts';
+import { AppModel, BrowserRoot } from '../../src/ui/index.ts';
 import { runAll } from './tinyVitest.ts';
 
 const host = new TauriFileHost();
@@ -220,6 +224,51 @@ test('refuses paths that are not absolute', async () => {
     await expect(host.stat(path)).rejects.toMatchObject({ name: 'HostError', code: 'invalid' });
     await expect(host.writeFileAtomic(path, new Uint8Array(1))).rejects.toMatchObject({ code: 'invalid' });
   }
+});
+
+test('the photo browser shows a folder, a large preview, and what changes', async () => {
+  const folder = await newFolder();
+  const photo = await jpeg(1200, 800, (c) => {
+    c.fillStyle = 'rgb(200 30 30)';
+    c.fillRect(0, 0, 1200, 800);
+  });
+  const count = 1000;
+  for (let i = 0; i < count; i++) await host.writeFileAtomic(host.paths.join(folder, `IMG_${1000 + i}.jpg`), photo);
+  const refused: string[] = [];
+  const onRefused = (e: SecurityPolicyViolationEvent) => refused.push(`${e.violatedDirective}: ${e.blockedURI}`);
+  document.addEventListener('securitypolicyviolation', onRefused);
+  const page = document.createElement('div');
+  page.style.cssText = 'position: fixed; inset: 0; width: 1200px; height: 800px';
+  document.body.append(page);
+  const app = new AppModel({ files: host, pictures, shell, settings: new LocalStorageSettings('contract.') });
+  app.browser.showPreview = true;
+  const root = createRoot(page);
+  root.render(createElement(BrowserRoot, { app }));
+
+  const start = performance.now();
+  const since = () => `${Math.round(performance.now() - start)} ms`;
+  await app.browse(folder);
+  const listed = since();
+  const cells = () => [...page.querySelectorAll('.rbv-cell')];
+  const isShown = (cell: Element) => (cell.querySelector('img')?.naturalWidth ?? 0) > 0;
+  await expect.poll(() => cells().length > 3 && cells().every(isShown), { timeout: 20000 }).toBe(true);
+  await report(`     ${count} photos listed after ${listed}, the first ${cells().length} thumbnails there after ${since()}`);
+  await expect.poll(() => page.querySelector('canvas')?.width, { timeout: 5000 }).toBe(1200);
+  const [red] = page.querySelector('canvas')!.getContext('2d')!.getImageData(600, 400, 1, 1).data;
+  expect(Math.abs(red - 200) < 6).toBe(true);
+
+  await expect.poll(() => app.browser.isReadingDates, { timeout: 20000 }).toBe(false);
+  await report(`     dates read after ${since()}`);
+  await host.mkdir(host.paths.join(folder, 'New'));
+  await host.writeFileAtomic(host.paths.join(folder, 'IMG_0001.jpg'), photo);
+  await expect.poll(() => page.textContent!.includes(`${count + 1} photos`), { timeout: 5000 }).toBe(true);
+  expect(app.browser.subfolders.map((path) => host.paths.name(path))).toEqual(['New']);
+
+  root.unmount();
+  app.dispose();
+  page.remove();
+  document.removeEventListener('securitypolicyviolation', onRefused);
+  expect(refused).toEqual([]);
 });
 
 test('dialogs give nothing when cancelled', async () => {

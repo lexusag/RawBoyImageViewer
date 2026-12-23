@@ -2,7 +2,7 @@
   "name": "@rawboy/viewer",
   "version": "0.7.0",
   "private": true,
-  "description": "RawBoy Viewer for web views: the host interfaces, the photo logic and, later, the screens",
+  "description": "RawBoy Viewer for web views: the host interfaces, the photo logic and the screens",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -14,11 +14,14 @@
     "./host/contract": "./dist/host/contract.js",
     "./host-tauri": "./dist/host-tauri/index.js",
     "./imaging": "./dist/imaging/index.js",
-    "./kit": "./dist/kit/index.js"
+    "./kit": "./dist/kit/index.js",
+    "./ui": "./dist/ui/index.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "check": "tsc --noEmit && tsc -p tsconfig.kit.json",
+    "build:app-page": "vite build --config app/vite.config.ts",
+    "story": "vite --config story/vite.config.ts",
     "test": "vitest run",
     "build:contract-page": "vite build --config test/tauri/vite.config.ts"
   },
@@ -38,8 +41,12 @@
   "devDependencies": {
     "@tauri-apps/api": "2.13.0",
     "@types/node": "26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "@vitest/browser-playwright": "5.1.2",
     "playwright": "1.66.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "7.0.2",
     "vite": "8.4.5",
     "vitest": "5.1.2"

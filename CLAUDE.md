@@ -140,6 +140,16 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
     - An orientation passed along is always the photo's whole one (a sidecar's, or a raw's own), not a turn on top.
     - `ThumbnailStore`'s key starts with a number: raise it when how thumbnails are made changes. There are no EXIF thumbnails (Mac trap below): a
       small decode is fast enough.
+  - `src/ui/` (`@rawboy/viewer/ui`) is `ViewerUI` in React, as far as it is ported: `AppModel` (the app makes it from its hosts and
+    keeps it), `BrowserRoot`, `SettingsPanel`. The settings' names are the Mac's (`settings.ts`).
+    - State is in classes that extend `Observable` (`changed()` after a change); components read them with `useObserved`.
+    - The styles are a string (`theme/styles.ts`) put into a constructed style sheet: the package is built by `tsc` alone, and the apps' CSPs
+      refuse inline style sheets. Every class starts with `rbv-`; colours only from the tokens' variables.
+    - Interface size is CSS `zoom`: divide pointer positions by `scale`.
+    - The grid and the list make only the cells in view (`CellGrid`, `CellScroller`).
+    - Not there yet: the viewer (a photo opens in the preview pane until then), rating, file actions, dragging, Help.
+  - `story/` (`npm run story`): the screens in any browser over a disk in memory, with a folder of 5,000 photos; `#controls` shows the controls.
+  - `app/`: the page of `windows/app`.
   - `contract.ts` (`@rawboy/viewer/host/contract`): the tests every `FileHost` must pass. A new rule for hosts goes there.
   - `src/kit/`: `RawBoyBrowseKit` in TypeScript, module for module (same names; an enum's functions are on a constant of its
     name, `PhotoGroups.group(names)`), with the Swift tests in `test/kit/`. A change to a Swift module needs the same change
@@ -172,6 +182,8 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
     - The menu's keys are only shown: the page has the keyboard, so accelerators there would never fire. The page handles them.
     - Task dialogs need the common controls' version 6: apps get it from `tauri-build`, the crate's tests from `build.rs`.
     - Displays: `WM_DISPLAYCHANGE` through a window subclass, then `placement::corrected` (RawBoy's `WindowPlacement`).
+  - `app/` is RawBoy Viewer for Windows, not released yet: both plugins and a window for the page of `web/packages/viewer/app`
+    (`npm run build:app-page -w packages/viewer` first). CI's `windows` job attaches the program to its run, to try a pull request with.
   - `contract/`: a small app whose page (`web/packages/viewer/test/tauri`) checks both plugins in WebView2, `contract.ts` first, with
     `tinyVitest.ts` in Vitest's place: a matcher `contract.ts` starts to use has to be added there.
   - `list_folder` returns everything; what is a photo is the Kit's decision, so there is no list of file types in Rust. Names for
