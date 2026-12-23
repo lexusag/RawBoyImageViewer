@@ -74,3 +74,27 @@ test('closing twice asks once', async () => {
   await settled();
   expect(asked).toBe(1);
 });
+
+test('files over the window are told in CSS pixels, and the drop with the paths from when they came in', () => {
+  vi.stubGlobal('devicePixelRatio', 2);
+  const heard: unknown[] = [];
+  const stop = shell.onFileDrag((drag) => heard.push(drag));
+  tell({ kind: 'drag', phase: 'over', paths: ['C:\\a.raf'], x: 20, y: 40, copies: false, dropped: false });
+  tell({ kind: 'drag', phase: 'over', paths: null, x: 30, y: 40, copies: true, dropped: false });
+  tell({ kind: 'drag', phase: 'over', paths: null, x: 30, y: 40, copies: true, dropped: true });
+  tell({ kind: 'drag', phase: 'leave' });
+  const paths = ['C:\\a.raf'];
+  expect(heard).toEqual([
+    { kind: 'over', paths, x: 10, y: 20, copies: false }, { kind: 'over', paths, x: 15, y: 20, copies: true },
+    { kind: 'drop', paths, x: 15, y: 20, copies: true }, { kind: 'leave' },
+  ]);
+  stop();
+});
+
+test('a drop nobody takes is something to open', () => {
+  const heard: unknown[] = [];
+  shell.onOpenPaths((paths) => heard.push(paths));
+  tell({ kind: 'drag', phase: 'over', paths: ['C:\\a.raf'], x: 0, y: 0, copies: false, dropped: false });
+  tell({ kind: 'drag', phase: 'over', paths: null, x: 0, y: 0, copies: false, dropped: true });
+  expect(heard).toEqual([['C:\\a.raf']]);
+});

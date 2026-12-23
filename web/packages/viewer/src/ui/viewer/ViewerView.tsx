@@ -6,12 +6,14 @@ import { ratingText, spokenRating } from '../culling/describe.ts';
 import { useObserved } from '../Observable.ts';
 import { MenuHost, useMenu } from '../theme/Menu.tsx';
 import { ActionPanel } from './ActionPanel.tsx';
+import { CropBar, CropOverlay } from './CropOverlay.tsx';
 import { installCursors } from './cursors.ts';
 import { insets, panelFrame } from './EdgePanels.ts';
 import { FilmstripPanel } from './FilmstripPanel.tsx';
+import { FlashPill } from './FlashPill.tsx';
 import { InfoPanel } from './InfoPanel.tsx';
 import { PhotoStage } from './PhotoStage.ts';
-import type { Flash } from './ViewerSession.ts';
+import { SlideshowBar } from './SlideshowBar.tsx';
 
 const { lg, xl } = DesignTokens.spacing;
 
@@ -23,7 +25,8 @@ export function ViewerView() {
 
 /** Covers the browser, or the display; follows the pointer for the panels. Its menus are its own: the browser's are under it. */
 function Frame({ children }: { children: ReactNode }) {
-  const { app: { viewer }, scale } = useApp();
+  const { app, scale } = useApp();
+  const { viewer } = useObserved(app);
   const element = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const root = element.current!;
@@ -49,7 +52,7 @@ function Frame({ children }: { children: ReactNode }) {
   };
   return (
     <div
-      ref={element} className="rbv-viewer" tabIndex={-1} role="region" aria-label="Viewer" data-fills-screen={viewer.fillsScreen}
+      ref={element} className="rbv-viewer" tabIndex={-1} role="region" aria-label="Viewer" data-fills-screen={app.fillsScreen}
       onPointerMove={onPointer} onPointerEnter={onPointer} onPointerLeave={() => viewer.panels.pointerMoved(null)}
     >
       <MenuHost scale={scale}>{children}</MenuHost>
@@ -67,12 +70,12 @@ function Viewer() {
   const [isOverBand, setOverBand] = useState(false);
   useLayoutEffect(() => {
     installCursors(canvas.current!);
-    const stage = new PhotoStage(canvas.current!, app, scale);
+    const stage = new PhotoStage(canvas.current!, app.viewer, app.hosts.settings, scale);
     stage.onBand = setOverBand;
     return () => stage.dispose();
   }, [app, scale]);
 
-  const { photos, index, current, error, flash, isLoading } = viewer;
+  const { photos, index, current, error, flash, isLoading, cropTool, slideshow } = viewer;
   const { left, right, top } = insets(panels.reserved);
   const position = `${index + 1} / ${photos.length}`;
   const stars = ratingText(rating);
@@ -82,19 +85,22 @@ function Viewer() {
       <canvas
         // A canvas keeps its context: another interface size starts with a new one.
         key={scale} ref={canvas} role="img" aria-label={[current?.id, `${index + 1} of ${photos.length}`, spokenRating(rating)].filter(Boolean).join(', ')}
-        onContextMenu={(e) => current && openMenu(e, [
+        onContextMenu={(e) => current && !cropTool && openMenu(e, [
           ...photoMenu(app, current).slice(1), null, { label: 'Back to Browser', run: () => viewer.close() },
         ])}
       />
       {error !== null && <div className="rbv-viewer-error" style={{ left, right, top, bottom: 0 }}>{error}</div>}
+      {cropTool && <CropOverlay tool={cropTool} />}
       {isLoading && <div className="rbv-spinner" />}
-      {stars !== '' && (
+      {stars !== '' && !cropTool && (
         <div className={`rbv-pill${rating.flag === 'reject' ? ' rbv-rejected' : ''}`} style={{ left: left + lg, bottom: lg }}>{stars}</div>
       )}
-      <div className="rbv-pill" data-shown={isOverBand} style={{ ...middle, bottom: lg }}>{[position, stars].filter(Boolean).join('  ·  ')}</div>
+      <div className="rbv-pill" data-shown={isOverBand && !cropTool && !slideshow.isRunning} style={{ ...middle, bottom: lg }}>{[position, stars].filter(Boolean).join('  ·  ')}</div>
       <EdgePanel edge="top" label="Filmstrip"><FilmstripPanel /></EdgePanel>
       <EdgePanel edge="left" label="Actions"><ActionPanel /></EdgePanel>
       <EdgePanel edge="right" label="Details"><InfoPanel /></EdgePanel>
+      {cropTool && <div className="rbv-tool-dock"><CropBar tool={cropTool} /></div>}
+      {slideshow.isRunning && <div className="rbv-tool-dock"><SlideshowBar /></div>}
       <FlashPill flash={flash} style={{ ...middle, top: xl }} />
     </>
   );
@@ -121,13 +127,4 @@ function EdgePanel({ edge, label, children }: { edge: PanelEdge; label: string; 
       {isFilled && children}
     </section>
   );
-}
-
-function FlashPill({ flash: { id, text }, style }: { flash: Flash; style: CSSProperties }) {
-  const [gone, setGone] = useState(0);
-  useEffect(() => {
-    const timer = setTimeout(() => setGone(id), 900 + text.length * 30);
-    return () => clearTimeout(timer);
-  }, [id, text]);
-  return <div className="rbv-pill" role="status" data-shown={text !== '' && gone !== id} style={style}>{text}</div>;
 }

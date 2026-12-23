@@ -2,7 +2,7 @@ import { Channel } from '@tauri-apps/api/core';
 import type { Unsubscribe } from '../host/FileHost.ts';
 import { HostError } from '../host/HostError.ts';
 import type {
-  Display, FileFilter, MenuChanges, MenuEntry, QuitQuestion, ShellHost, ShellHostCan, ShellWindows,
+  App, Display, FileDrag, FileFilter, MenuChanges, MenuEntry, QuitQuestion, ShellHost, ShellHostCan, ShellWindows,
 } from '../host/ShellHost.ts';
 import { commandsOf } from './commands.ts';
 
@@ -18,6 +18,10 @@ type ShellEvent =
   | ({ kind: 'open' } & Open)
   | { kind: 'menu'; id: string }
   | { kind: 'displays'; displays: Display[] }
+  | ({ kind: 'drag' } & (
+    | { phase: 'over'; paths: string[] | null; x: number; y: number; copies: boolean; dropped: boolean }
+    | { phase: 'leave' }
+  ))
   | { kind: 'closing' };
 
 type OpenCallback = (paths: string[], options: Record<string, string[]>) => void;
@@ -30,12 +34,15 @@ type QuitGuard = () => Promise<QuitQuestion | null>;
  */
 export class TauriShellHost implements ShellHost {
   readonly can: Readonly<ShellHostCan> = {
-    pickFolder: true, copyFiles: true, share: false, progress: true, notify: true, menu: true,
+    pickFolder: true, copyFiles: true, pasteFiles: true, dragFiles: true, openFiles: true, share: false, progress: true, notify: true, menu: true,
   };
 
   /** Set while nobody listens for paths. */
   private waiting: Open[] = [];
   private readonly openCallbacks = new Set<OpenCallback>();
+  private readonly dragCallbacks = new Set<(drag: FileDrag) => void>();
+  /** What is over the window now: told only when it comes in. */
+  private dragged: string[] = [];
   private readonly displayCallbacks = new Set<(displays: Display[]) => void>();
   private readonly quitGuards = new Set<QuitGuard>();
   private onCommand: (id: string) => void = () => {};
@@ -45,7 +52,7 @@ export class TauriShellHost implements ShellHost {
     void call('connect', { page: new Channel<ShellEvent>((event) => this.hear(event)) });
   }
 
-  private hear(event: ShellEvent) {
+  private hear(event: ShellEvent): void {
     switch (event.kind) {
       case 'open':
         if (this.openCallbacks.size === 0) this.waiting.push(event);
@@ -57,10 +64,25 @@ export class TauriShellHost implements ShellHost {
       case 'displays':
         for (const callback of this.displayCallbacks) callback(event.displays);
         break;
+      case 'drag': {
+        if (event.phase === 'leave') return this.tellDrag({ kind: 'leave' });
+        const { x, y, copies, dropped } = event;
+        this.dragged = event.paths ?? this.dragged;
+        if (this.dragCallbacks.size === 0) {
+          if (dropped) this.hear({ kind: 'open', paths: this.dragged, options: {} });
+          return;
+        }
+        this.tellDrag({ kind: dropped ? 'drop' : 'over', paths: this.dragged, x: x / devicePixelRatio, y: y / devicePixelRatio, copies });
+        break;
+      }
       case 'closing':
         void this.quit();
         break;
     }
+  }
+
+  private tellDrag(drag: FileDrag) {
+    for (const callback of this.dragCallbacks) callback(drag);
   }
 
   private async quit() {
@@ -100,6 +122,30 @@ export class TauriShellHost implements ShellHost {
 
   copyFilesToClipboard(paths: string[]): Promise<void> {
     return call('copy_files', { paths });
+  }
+
+  filesOnClipboard(): Promise<string[]> {
+    return call('files_on_clipboard');
+  }
+
+  openFiles(paths: string[]): Promise<void> {
+    return call('open_files', { paths });
+  }
+
+  appsFor(path: string): Promise<App[]> {
+    return call('apps_for', { path });
+  }
+
+  openFilesWith(paths: string[], app: string | null): Promise<void> {
+    return call('open_files_with', { paths, app });
+  }
+
+  dragFiles(paths: string[]): Promise<void> {
+    return call('drag_files', { paths });
+  }
+
+  onFileDrag(callback: (drag: FileDrag) => void): Unsubscribe {
+    return listen(this.dragCallbacks, callback);
   }
 
   async share(): Promise<void> {

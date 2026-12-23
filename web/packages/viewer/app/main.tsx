@@ -19,16 +19,30 @@ function Viewer() {
   useEffect(() => {
     const commands: Record<string, () => void> = {
       open: () => void app.chooseFolder(), settings: () => setShowsSettings(true),
+      newFolder: () => void app.actions.newFolder(), rename: () => void app.actions.rename(), export: () => app.actions.export(),
+      collage: () => app.actions.collage(), undo: () => void app.undo(), copy: () => void app.actions.copy(), paste: () => void app.actions.paste(),
+      selectAll: () => app.browser.selectAll(),
     };
     void shell.setMenu([
       {
         label: '&File',
         items: [
-          { id: 'open', label: '&Open Folder…', keys: 'Ctrl+O' }, { separator: true },
+          { id: 'open', label: '&Open Folder…', keys: 'Ctrl+O' }, { id: 'newFolder', label: '&New Folder…', keys: 'Ctrl+Shift+N' },
+          { separator: true },
+          { id: 'rename', label: '&Rename…', keys: 'F2' }, { id: 'export', label: '&Export…', keys: 'Ctrl+Shift+E' },
+          { id: 'collage', label: '&Collage…', keys: 'Ctrl+Shift+K' }, { separator: true },
           { id: 'settings', label: '&Settings…', keys: 'Ctrl+,' },
         ],
       },
-    ], (id) => commands[id]?.());
+      {
+        label: '&Edit',
+        items: [
+          { id: 'undo', label: '&Undo', keys: 'Ctrl+Z' }, { separator: true },
+          { id: 'copy', label: '&Copy', keys: 'Ctrl+C' }, { id: 'paste', label: '&Paste', keys: 'Ctrl+V' },
+          { id: 'selectAll', label: 'Select &All', keys: 'Ctrl+A' },
+        ],
+      },
+    ], (id) => app.isAsking || commands[id]?.());
   }, []);
   // Set again with the browser's own keys, which come first: Ctrl+F goes to its search field.
   useEffect(() => {

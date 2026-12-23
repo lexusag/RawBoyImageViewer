@@ -32,6 +32,8 @@ export interface InputTarget {
   zoom: PhotoZoom;
   /** A photo is on screen. */
   readonly hasPhoto: boolean;
+  /** The bottom band, swipes and the wheel change photos. Without it (Compare) the wheel zooms, and so does a double click. */
+  readonly navigates: boolean;
   /** Setting: the wheel zooms, always. */
   readonly wheelZooms: boolean;
   readonly size: Size2D;
@@ -44,7 +46,7 @@ type Gesture =
   /** Pressed on a fitted photo; becomes a peek. */
   | { kind: 'press' }
   | { kind: 'peek' }
-  | { kind: 'pan' }
+  | { kind: 'pan'; moved: boolean }
   /** Holding the bottom band. */
   | { kind: 'repeat' }
   | { kind: 'touch'; moved: boolean; edge: PanelEdge | null }
@@ -76,8 +78,8 @@ export class PointerInput {
 
   /** `previous` or `next` for a point in the bottom band, while the photo fits. */
   band(at: Point2D): ViewerCommand | null {
-    const { zoom, hasPhoto } = this.target;
-    return hasPhoto && zoom.isFit ? BottomBand.command(at, zoom.area) : null;
+    const { zoom, hasPhoto, navigates } = this.target;
+    return navigates && hasPhoto && zoom.isFit ? BottomBand.command(at, zoom.area) : null;
   }
 
   // Mouse, pen and fingers
@@ -102,7 +104,7 @@ export class PointerInput {
       this.gesture = { kind: 'press' };
       this.timer = setTimeout(() => this.peek(), PEEK_DELAY * 1000);
     } else {
-      this.gesture = { kind: 'pan' };
+      this.gesture = { kind: 'pan', moved: false };
       this.onGrab?.(true);
     }
   }
@@ -120,8 +122,11 @@ export class PointerInput {
         this.peek();
         zoom.pan({ x: at.x - this.start.x, y: at.y - this.start.y });
         break;
-      case 'peek':
       case 'pan':
+        this.gesture.moved ||= distance(at, this.start) >= SLOP.mouse;
+        zoom.pan(by);
+        break;
+      case 'peek':
         zoom.pan(by);
         break;
       case 'pinch': {
@@ -136,26 +141,29 @@ export class PointerInput {
     }
   }
 
-  up(id: number, isCancelled = false): void {
+  /** True when it ended a mouse's click: no peek, no drag. */
+  up(id: number, isCancelled = false): boolean {
     const at = this.pointers.get(id);
-    if (!at) return;
+    if (!at) return false;
     this.pointers.delete(id);
     clearTimeout(this.timer);
     const { gesture } = this;
     if (this.pointers.size > 0) {
       // The finger that is left doesn't pull the photo along.
       this.gesture = { kind: 'done' };
-      return;
+      return false;
     }
     this.gesture = null;
     if (gesture?.kind === 'peek') this.target.zoom.toFit();
     if (gesture?.kind === 'peek' || gesture?.kind === 'pan') this.onGrab?.(false);
     if (gesture?.kind === 'touch' && !gesture.moved && !isCancelled) this.tapped(at);
+    return !isCancelled && (gesture?.kind === 'press' || (gesture?.kind === 'pan' && !gesture.moved));
   }
 
-  /** A mouse's double click: back to the browser. The bottom band counts its clicks one by one. */
+  /** A mouse's double click: back to the browser, or 1:1 in Compare. The bottom band counts its clicks one by one. */
   doubleClick(at: Point2D): void {
-    if (!this.band(at)) this.target.send({ kind: 'close' });
+    if (!this.target.navigates) this.target.zoom.toggle(at);
+    else if (!this.band(at)) this.target.send({ kind: 'close' });
   }
 
   /** The menu opened: whatever was going on is over. */
@@ -166,16 +174,18 @@ export class PointerInput {
   // The wheel and the touchpad
 
   wheel({ deltaX, deltaY, notches, ctrl }: WheelInput, at: Point2D, now: number): void {
-    const { zoom, wheelZooms, hasPhoto } = this.target;
+    const { zoom, wheelZooms, hasPhoto, navigates } = this.target;
     if (!hasPhoto || (deltaX === 0 && deltaY === 0)) return;
     const isNotched = notches !== 0 && notches % NOTCH === 0;
-    if (ctrl || (wheelZooms && deltaY !== 0) || (isNotched && !zoom.isFit)) {
+    if (ctrl || (wheelZooms && deltaY !== 0) || (isNotched && !(navigates && zoom.isFit))) {
       this.lastZoom = now;
       const steps = isNotched ? notches / NOTCH : ctrl ? 0 : -deltaY / 100;
       zoom.by(steps === 0 ? Math.exp(-deltaY / 100) : ZOOM_STEP ** steps, at);
     } else if (!zoom.isFit) {
       this.lastZoom = now;
       zoom.pan({ x: -deltaX, y: -deltaY });
+    } else if (!navigates) {
+      return;
     } else if (now - this.lastZoom < NAVIGATION_PAUSE) {
       // Still the wheel that zoomed out to fit.
       this.lastZoom = now;
@@ -218,14 +228,14 @@ export class PointerInput {
     if (!gesture.moved && Math.hypot(dx, dy) < SLOP.touch) return;
     gesture.moved = true;
     const { edge } = gesture;
-    if (edge) {
+    if (edge && this.target.navigates) {
       const inward = { left: dx, right: -dx, top: dy }[edge];
       if (inward < SWIPE) return;
       this.gesture = { kind: 'done' };
       this.target.send({ kind: 'togglePanel', edge });
     } else if (!zoom.isFit) {
       zoom.pan(by);
-    } else if (Math.abs(dx) > SWIPE && Math.abs(dx) > Math.abs(dy)) {
+    } else if (this.target.navigates && Math.abs(dx) > SWIPE && Math.abs(dx) > Math.abs(dy)) {
       this.gesture = { kind: 'done' };
       this.target.send({ kind: dx < 0 ? 'next' : 'previous' });
     }

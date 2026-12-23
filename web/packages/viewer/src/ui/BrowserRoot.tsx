@@ -3,14 +3,18 @@ import { SelectionSummary } from '../kit/index.ts';
 import { AppContext, useApp } from './AppContext.ts';
 import type { AppModel } from './AppModel.ts';
 import { browserKey } from './browser/keys.ts';
+import { CompareView } from './compare/CompareView.tsx';
 import { BrowserLayout } from './browser/layout.ts';
 import { FilterBar, SelectionStatus } from './browser/FilterBar.tsx';
 import { PhotoGrid } from './browser/PhotoGrid.tsx';
 import { PhotoList } from './browser/PhotoList.tsx';
 import { PreviewPane } from './browser/PreviewPane.tsx';
+import { Dialogs } from './culling/Dialogs.tsx';
+import { ExportBar } from './culling/ExportBar.tsx';
 import { RecycleDialog } from './culling/RecycleDialog.tsx';
 import { Sidebar } from './browser/Sidebar.tsx';
 import { Toolbar } from './browser/Toolbar.tsx';
+import { FileDrops } from './FileDrops.tsx';
 import { useObserved } from './Observable.ts';
 import { interfaceScale, Keys, useSetting } from './settings.ts';
 import { Button, ResizeHandle } from './theme/controls.tsx';
@@ -41,9 +45,10 @@ export function BrowserRoot({ app, isActive = true }: { app: AppModel; isActive?
     if (!isActive) return;
     const onKey = (e: KeyboardEvent) => {
       // What is asked comes first.
-      if (e.defaultPrevented || app.question) return;
-      if (app.viewer.isOpen) {
-        if (!belongsTo(e) && viewerKey(app.viewer, e)) e.preventDefault();
+      if (e.defaultPrevented || app.isAsking) return;
+      const view = [app.viewer, app.compare].find((v) => v.isOpen);
+      if (view) {
+        if (!belongsTo(e) && viewerKey(view, e)) e.preventDefault();
         return;
       }
       const search = root.current!.querySelector<HTMLInputElement>('[data-rbv-search]');
@@ -60,6 +65,9 @@ export function BrowserRoot({ app, isActive = true }: { app: AppModel; isActive?
       <AppContext value={surroundings}>
         <MenuHost scale={scale}>{width > 0 && <Panes width={width} />}</MenuHost>
         <ViewerView />
+        <CompareView />
+        <FileDrops root={root} isActive={isActive} />
+        <Dialogs />
         <RecycleDialog />
       </AppContext>
     </div>
@@ -89,7 +97,7 @@ function Panes({ width }: { width: number }) {
         label="Width of the folders" width={layout.sidebarWidth} range={layout.sidebarRange} growsRight scale={scale}
         onResize={(w) => browser.setSize('sidebarWidth', w)}
       />
-      <main className="rbv-column rbv-fill">
+      <main className="rbv-column rbv-fill" data-rbv-photos="">
         <Toolbar width={layout.mainWidth} />
         <div className="rbv-fill" style={{ display: 'flex' }}>
           <div className="rbv-column rbv-fill"><Content /></div>
@@ -103,6 +111,7 @@ function Panes({ width }: { width: number }) {
             </>
           )}
         </div>
+        <ExportBar />
         {isOpen && browser.photos.length > 0 && <FilterBar />}
         {isOpen && browser.items.length > 0 && <SelectionStatus />}
       </main>

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Place, PlaceKind } from '../../host/index.ts';
 import { useApp } from '../AppContext.ts';
+import { dropsInto, dropsOnFavourites } from '../FileDrops.tsx';
 import { useObserved } from '../Observable.ts';
+import { isInside } from '../paths.ts';
 import { Keys, useSetting } from '../settings.ts';
 import { IconButton } from '../theme/controls.tsx';
 import { Icon, type IconName } from '../theme/Icon.tsx';
@@ -39,7 +41,7 @@ export function Sidebar({ width }: { width: number }) {
     .filter(({ path }) => files.paths.same(folder, path) || isInside(folder, path, files.paths))
     .reduce<Place | undefined>((a, b) => (a && a.path.length >= b.path.length ? a : b), undefined);
   const favouritesPart = (
-    <section>
+    <section {...dropsOnFavourites}>
       <Heading title="Favourites">
         <Pin
           on={pinFavourites} onChange={setPinFavourites}
@@ -141,7 +143,7 @@ function FolderRow({ path, title, icon, subtitle, depth = 0, isTree = false, fol
   return (
     <>
       <div
-        ref={row} className="rbv-folder" role="button" tabIndex={0} aria-current={isCurrent} title={path}
+        ref={row} className="rbv-folder" {...dropsInto(path)} role="button" tabIndex={0} aria-current={isCurrent} title={path}
         style={{ paddingLeft: Math.min(depth, DEEPEST_INDENT) * 14 + 4 }} onClick={open} onContextMenu={(e) => openMenu(e, folderMenu(app, path, true))}
         onKeyDown={(e) => {
           if (e.target !== e.currentTarget) return;
@@ -171,9 +173,4 @@ function FolderRow({ path, title, icon, subtitle, depth = 0, isTree = false, fol
       ))}
     </>
   );
-}
-
-function isInside(folder: string, place: string, paths: { parent(path: string): string | null; same(a: string, b: string): boolean }): boolean {
-  for (let at = paths.parent(folder); at !== null; at = paths.parent(at)) if (paths.same(at, place)) return true;
-  return false;
 }

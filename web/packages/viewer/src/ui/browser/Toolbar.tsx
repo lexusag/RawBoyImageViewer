@@ -46,6 +46,14 @@ export function Toolbar({ width }: { width: number }) {
           onClick={() => browser.toggleFavourite(folder)}
         />
       )}
+      {folder !== null && app.actions.canExport && (
+        <>
+          <IconButton icon="newFolder" label="New folder (Ctrl+Shift+N)" onClick={() => void app.actions.newFolder()} />
+          <IconButton
+            icon="export" label="Export (Ctrl+Shift+E)" disabled={browser.targets.length + browser.selection.size === 0} onClick={() => app.actions.export()}
+          />
+        </>
+      )}
       {app.hosts.shell?.can.pickFolder && <Button onClick={() => void app.chooseFolder()}>Open…</Button>}
     </div>
   );

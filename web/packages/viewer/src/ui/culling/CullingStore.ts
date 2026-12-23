@@ -4,12 +4,11 @@ import {
   CropMath, CropRect, EmbeddedPreviews, FileSource, Orientation, Rating, SelectionSummary, type DevelopGeometry, type Flag,
 } from '../../kit/index.ts';
 import { BIN_FOLDER, type BrowsePhoto } from '../browser/FolderScanner.ts';
+import { eachOf } from '../eachOf.ts';
 import { Observable } from '../Observable.ts';
 import { FileMoves, type MovedPhoto, type MoveResult, type PhotoFiles, type RefusedPhoto } from './FileMoves.ts';
 import { NO_FACTS, SidecarFiles, type SidecarFacts } from './SidecarFiles.ts';
 
-/** Folders have thousands of sidecars, and each is a trip to the host. */
-const AT_ONCE = 8;
 /** A change is written this long after it, so going through the stars writes once. */
 const WRITE_DELAY = 400;
 /** The watcher's word about a file written or moved here arrives within this. */
@@ -21,7 +20,17 @@ type Turned = { readonly id: string } & Pick<SidecarFacts, 'orientation' | 'crop
 type Undo =
   | { readonly kind: 'ratings'; readonly before: readonly { id: string; rating: Rating }[] }
   | { readonly kind: 'turns'; readonly before: readonly Turned[] }
-  | { readonly kind: 'moves'; readonly photos: readonly MovedPhoto[]; readonly what: string };
+  | { readonly kind: 'moves'; readonly photos: readonly MovedPhoto[]; readonly what: string }
+  | { readonly kind: 'files'; readonly undo: NonNullable<FileStep['undo']> };
+
+/** Says which names in the open folder are about to change, so that the watcher's word about them is no news. */
+export type NoteOwn = (names: readonly string[]) => void;
+
+/** What was done with files other than moving photos away, and how to undo that; undoing gives what to say then. */
+export interface FileStep {
+  readonly message: string;
+  readonly undo?: (note: NoteOwn) => Promise<string>;
+}
 
 /** Which of a photo's facts still have to be written. */
 interface Unwritten {
@@ -35,11 +44,12 @@ interface OwnOrientation {
   readonly isGuess: boolean;
 }
 
-const photos = (n: number) => SelectionSummary.counted(n, 'photo');
+const { counted } = SelectionSummary;
+const photos = (n: number) => counted(n, 'photo');
 const reasonOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
- * Stars, picks, rejects and turns of the open folder, kept in XMP sidecars as RawBoy Browser keeps them: read when the folder
+ * Stars, picks, rejects, turns and crops of the open folder, kept in XMP sidecars as RawBoy Browser keeps them: read when the folder
  * opens, written 0.4 s after each change (one write at a time, each reading the file afresh), undoable together with moves to
  * the bin and the Recycle Bin.
  */
@@ -99,6 +109,11 @@ export class CullingStore extends Observable {
     const { crop } = this.of(id);
     const shown = crop && CropRect.insideFrame(crop);
     return shown && !CropRect.isFull(shown) ? shown : undefined;
+  }
+
+  /** RawBoy straightened the photo, so it is cropped there. */
+  isStraightened(id: string): boolean {
+    return this.of(id).isStraightened === true;
   }
 
   sidecarsOf(id: string): readonly string[] {
@@ -194,6 +209,14 @@ export class CullingStore extends Observable {
     return this.unwritten.has(id) || this.inFlight.has(id);
   }
 
+  /** The same for a photo that is about to be turned or cropped: a guess is replaced by asking the file. */
+  private async readableOwn(photo: BrowsePhoto): Promise<OwnOrientation & { readonly guessed: number }> {
+    const guess = await this.own(photo);
+    const own = guess.isGuess ? await this.readOwn(photo) : guess;
+    if (guess.isGuess && !own.isGuess) this.owns.set(photo.id, { modified: photo.modified, own: Promise.resolve(own) });
+    return { ...own, guessed: guess.value };
+  }
+
   /** [photo]'s own orientation, kept while the file stays the same. */
   private own(photo: BrowsePhoto): Promise<OwnOrientation> {
     const known = this.owns.get(photo.id);
@@ -262,12 +285,7 @@ export class CullingStore extends Observable {
     const { visit } = this;
     const targets = ids.flatMap((id) => this.photos.get(id) ?? []).filter((p) => p.type !== 'video');
     const owns = new Map<string, OwnOrientation & { guessed: number }>();
-    await eachOf(targets, async (photo) => {
-      const guess = await this.own(photo);
-      const own = guess.isGuess ? await this.readOwn(photo) : guess;
-      if (guess.isGuess && !own.isGuess) this.owns.set(photo.id, { modified: photo.modified, own: Promise.resolve(own) });
-      owns.set(photo.id, { ...own, guessed: guess.value });
-    });
+    await eachOf(targets, async (photo) => void owns.set(photo.id, await this.readableOwn(photo)));
     if (visit !== this.visit) return;
     const before: Turned[] = [];
     let unread = 0;
@@ -298,6 +316,34 @@ export class CullingStore extends Observable {
     this.onFacts?.();
   }
 
+  /** The orientation the photo is shown in (EXIF 1 to 8), its file's own or a sidecar's; null when the file can't be read. */
+  async orientationShown(id: string): Promise<number | null> {
+    const photo = this.photos.get(id);
+    if (!photo) return null;
+    const { value, isGuess } = await this.readableOwn(photo);
+    return isGuess ? null : (this.of(id).orientation ?? value);
+  }
+
+  /**
+   * Keeps [crop] for the photo as the crop tool gives it, RawBoy's way, and [orientation] when the tool turned it: both are one
+   * step to undo.
+   */
+  async setCrop(id: string, crop: CropRect, orientation?: number): Promise<void> {
+    const { visit } = this;
+    const shown = await this.orientationShown(id);
+    if (visit !== this.visit || !this.photos.has(id)) return;
+    if (shown === null) return this.say(`${id} couldn’t be read to crop it`);
+    const before = this.of(id);
+    const { quarterTurns } = Orientation.delta(shown, orientation ?? shown);
+    const kept = CropMath.afterTool(crop, before.crop ?? CropRect.full, quarterTurns);
+    const turns = orientation !== undefined && orientation !== shown;
+    if (!turns && sameCrop(kept, before.crop ?? CropRect.full)) return;
+    this.push({ kind: 'turns', before: [{ id, orientation: before.orientation, crop: before.crop }] });
+    this.change(id, { crop: CropRect.isFull(kept) ? undefined : kept, ...(turns && { orientation }) }, 'turn');
+    this.changed();
+    this.onFacts?.();
+  }
+
   // Undo
 
   /** Undoes the last rating, turn or move. Gives the photo to show, when it was about one. */
@@ -307,6 +353,13 @@ export class CullingStore extends Observable {
     this.changed();
     if (last.kind === 'moves') {
       await this.queued((folder) => this.undoMoves(folder, last));
+      return null;
+    }
+    if (last.kind === 'files') {
+      await this.queued(async (folder) => {
+        await this.finishWrites();
+        await this.filesChanged(folder, await last.undo((names) => this.noteOwn(folder, names)).catch(reasonOf));
+      });
       return null;
     }
     if (last.kind === 'ratings') {
@@ -433,19 +486,20 @@ export class CullingStore extends Observable {
 
   /**
    * Moves the photos with their companions and sidecars to the Recycle Bin, or into the folder's `_bin`, and gives the ones
-   * that couldn't be moved. The caller has asked already, and tells of those.
+   * that couldn't be moved. [folders] are subfolders' names. The caller has asked already, and tells of those.
    */
-  async discard(ids: readonly string[], to: 'recycleBin' | 'bin'): Promise<readonly RefusedPhoto[]> {
+  async discard(ids: readonly string[], to: 'recycleBin' | 'bin', folders: readonly string[] = []): Promise<readonly RefusedPhoto[]> {
     let refused: readonly RefusedPhoto[] = [];
     const [how, name] = to === 'bin' ? [FileMoves.toBin, BIN_FOLDER] : [FileMoves.recycle, 'the Recycle Bin'];
     await this.queued(async (folder) => {
       const targets = ids.flatMap((id) => this.photos.get(id) ?? []);
-      if (targets.length === 0) return;
+      if (targets.length + folders.length === 0) return;
+      const photosAmong = (n: number) => (folders.length === 0 ? photos(n) : counted(n, 'item'));
       refused = await this.move(folder, targets, how, {
         what: `Move to ${name}`,
-        done: (n) => `Moved ${photos(n)} to ${name}`,
+        done: (n) => `Moved ${photosAmong(n)} to ${name}`,
         some: (n) => `Moved ${n} to ${name}`,
-      });
+      }, folders);
     });
     return refused;
   }
@@ -453,10 +507,13 @@ export class CullingStore extends Observable {
   private async move(
     folder: string, targets: readonly BrowsePhoto[],
     how: (host: FileHost, folder: string, photos: readonly PhotoFiles[]) => Promise<MoveResult>,
-    say: { what: string; done(n: number): string; some(n: number): string },
+    say: { what: string; done(n: number): string; some(n: number): string }, folders: readonly string[] = [],
   ): Promise<readonly RefusedPhoto[]> {
     await this.finishWrites();
-    const files = targets.map(({ id, group }) => ({ stem: group.stem, main: id, others: [...group.companions, ...this.sidecarsOf(id)] }));
+    const files = [
+      ...targets.map(({ id, group }) => ({ stem: group.stem, main: id, others: [...group.companions, ...this.sidecarsOf(id)] })),
+      ...folders.map((name) => ({ stem: name, main: name, others: [] })),
+    ];
     // Before and after: the watcher may tell of the first files while the last ones move.
     this.noteOwn(folder, [BIN_FOLDER, ...files.flatMap((f) => [f.main, ...f.others])]);
     const { moved, refused } = await how(this.host, folder, files)
@@ -464,13 +521,48 @@ export class CullingStore extends Observable {
     if (moved.length > 0) this.push({ kind: 'moves', photos: moved, what: say.what });
     const count = refused.length;
     const message = count === 0 ? say.done(moved.length)
-      : moved.length === 0 ? `${photos(count)} ${refusal(refused)}` : `${say.some(moved.length)}; ${count} ${refusal(refused)}`;
+      : moved.length === 0 ? `${folders.length === 0 ? photos(count) : counted(count, 'item')} ${refusal(refused)}` : `${say.some(moved.length)}; ${count} ${refusal(refused)}`;
     await this.moved(folder, moved, message);
     return refused;
   }
 
   private async moved(folder: string, photos: readonly MovedPhoto[], message: string): Promise<void> {
     this.noteMoves(folder, photos);
+    await this.filesChanged(folder, message);
+  }
+
+  /** Moves the photos' sidecars to the Recycle Bin: their ratings, turns, crops and RawBoy's edits. The photos stay. */
+  async resetSidecars(ids: readonly string[]): Promise<void> {
+    await this.queued(async (folder) => {
+      await this.finishWrites();
+      const files = ids.map((id) => ({ stem: this.photos.get(id)?.group.stem ?? id, names: this.sidecarsOf(id) }))
+        .filter(({ names }) => names.length > 0)
+        .map(({ stem, names: [main, ...others] }) => ({ stem, main, others }));
+      if (files.length === 0) return;
+      const names = files.flatMap((f) => [f.main, ...f.others]);
+      this.noteOwn(folder, names);
+      for (const name of names) this.made.delete(this.keyOf(folder, name));
+      const { moved, refused } = await FileMoves.recycle(this.host, folder, files);
+      if (moved.length > 0) this.push({ kind: 'moves', photos: moved, what: 'Reset sidecars' });
+      const [done, not] = [`Reset the sidecars of ${photos(moved.length)}`, `sidecars ${refusal(refused)}`];
+      await this.moved(folder, moved, refused.length === 0 ? done : moved.length === 0 ? `The ${not}` : `${done}; ${refused.length} ${not}`);
+    });
+  }
+
+  /**
+   * Runs [task], which changes files in the open folder: after everything unsaved is on disk and whatever else changes files,
+   * and before the folder is read again.
+   */
+  changeFiles(task: (folder: string, note: NoteOwn) => Promise<FileStep>): Promise<void> {
+    return this.queued(async (folder) => {
+      await this.finishWrites();
+      const { message, undo } = await task(folder, (names) => this.noteOwn(folder, names)).catch((e): FileStep => ({ message: reasonOf(e) }));
+      if (undo && this.folder === folder) this.push({ kind: 'files', undo });
+      await this.filesChanged(folder, message);
+    });
+  }
+
+  private async filesChanged(folder: string, message: string): Promise<void> {
     if (this.folder !== folder) return;
     this.message = message;
     this.changed();
@@ -523,10 +615,4 @@ function refusal(refused: readonly RefusedPhoto[]): string {
   return `couldn’t be moved${why}`;
 }
 
-/** Runs [work] on [items], a few at a time. */
-async function eachOf<T>(items: readonly T[], work: (item: T) => Promise<void>): Promise<void> {
-  let next = 0;
-  await Promise.all(Array.from({ length: AT_ONCE }, async () => {
-    while (next < items.length) await work(items[next++]);
-  }));
-}
+const sameCrop = (a: CropRect, b: CropRect) => a.left === b.left && a.top === b.top && a.right === b.right && a.bottom === b.bottom;

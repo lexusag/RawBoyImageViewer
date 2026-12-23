@@ -5,6 +5,7 @@ import { BrowserPictures } from '../src/imaging/index.ts';
 import { AppModel, BrowserRoot, SettingsPanel } from '../src/ui/index.ts';
 import { Button, IconButton, Segmented } from '../src/ui/theme/controls.tsx';
 import { Icon } from '../src/ui/theme/Icon.tsx';
+import { FakeShell } from '../test/ui/FakeShell.ts';
 import { storyDisk } from './disk.ts';
 
 /** The controls on their own; `#controls`. */
@@ -29,7 +30,10 @@ function Controls({ app }: { app: AppModel }) {
 
 const disk = await storyDisk();
 const settings: SettingsStore = new LocalStorageSettings('story.');
-const app = new AppModel({ files: disk, pictures: new BrowserPictures(disk), settings });
-Object.assign(window, { app, disk });
+const shell = new FakeShell();
+shell.apps = [{ id: 'editor', name: 'Photo Editor' }, { id: 'paint', name: 'Paint' }];
+shell.picked = 'C:\\Users\\Me\\Pictures\\Empty';
+const app = new AppModel({ files: disk, pictures: new BrowserPictures(disk), settings, shell });
+Object.assign(window, { app, disk, shell });
 createRoot(document.getElementById('root')!).render(location.hash === '#controls' ? <Controls app={app} /> : <BrowserRoot app={app} />);
 await app.openLastFolderIfWanted();

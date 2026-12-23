@@ -1,36 +1,60 @@
-import type { Point2D } from '../../kit/index.ts';
+import type { SettingsStore, Unsubscribe } from '../../host/index.ts';
+import type { LoadedImage } from '../../imaging/index.ts';
+import type { Point2D, ViewerCommand } from '../../kit/index.ts';
 import { Keys } from '../settings.ts';
-import type { AppModel } from '../AppModel.ts';
-import { insets } from './EdgePanels.ts';
 import { PhotoPainter } from './PhotoPainter.ts';
+import type { PhotoZoom } from './PhotoZoom.ts';
 import { PointerInput } from './PointerInput.ts';
-import type { ViewerSession } from './ViewerSession.ts';
 
-/** The photo's canvas: keeps it as sharp as the display, draws what the session shows, and hands its events to `PointerInput`. */
+/** A slideshow's crossfade. */
+const FADE_MS = 600;
+
+/** A photo on screen and what the pointer does to it: the viewer, or one of Compare's panes. */
+export interface StageTarget {
+  readonly zoom: PhotoZoom;
+  /** The photo at about the display's size, until the next one is there. */
+  readonly preview: LoadedImage | null;
+  readonly full: LoadedImage | null;
+  readonly showClipping: boolean;
+  /** The next photo comes in over the last. */
+  readonly fades: boolean;
+  /** What the photo leaves free, in the interface's pixels. */
+  readonly margins: { readonly left: number; readonly right: number; readonly top: number; readonly bottom: number };
+  /** See `InputTarget.navigates`. */
+  readonly navigates: boolean;
+  /** Hears of anything above. */
+  subscribe(listener: () => void): Unsubscribe;
+  handle(command: ViewerCommand): void;
+  /** A finger's tap. */
+  tapped(): void;
+  /** A mouse's click that was neither a peek nor a drag. */
+  clicked?(): void;
+  say(text: string): void;
+}
+
+/** The photo's canvas: keeps it as sharp as the display, draws what the target shows, and hands its events to `PointerInput`. */
 export class PhotoStage {
   /** The mouse is over the bottom band, or left it. */
   onBand?: (isOver: boolean) => void;
   private painter: PhotoPainter | null = null;
-  private readonly session: ViewerSession;
+  private drawn: Parameters<PhotoPainter['draw']> | null = null;
+  private fade: HTMLCanvasElement | null = null;
   private readonly input: PointerInput;
   private readonly events = new AbortController();
   private readonly resizes: ResizeObserver;
-  private readonly stopHearing: (() => void)[];
+  private readonly stopHearing: Unsubscribe;
   private frame = 0;
   private onZoomChange: (() => void) | undefined;
 
   /** [scale] is the interface size, which the panels have and the photo hasn't. */
-  constructor(private readonly canvas: HTMLCanvasElement, app: AppModel, private readonly scale: number) {
-    const session = (this.session = app.viewer);
-    const { settings } = app.hosts;
+  constructor(private readonly canvas: HTMLCanvasElement, private readonly target: StageTarget, settings: SettingsStore, private readonly scale: number) {
     this.input = new PointerInput({
-      zoom: session.zoom,
-      send: (command) => session.handle(command),
-      tapped: () => {
-        if (!session.panels.close()) session.panels.toggleChrome();
-      },
+      zoom: target.zoom,
+      navigates: target.navigates,
+      send: (command) => target.handle(command),
+      tapped: () => target.tapped(),
       get hasPhoto() {
-        return session.shown !== null;
+        return target.preview !== null;
       },
       get wheelZooms() {
         return settings.get(Keys.wheel) === 'zoom';
@@ -53,20 +77,21 @@ export class PhotoStage {
     });
     this.resizes.observe(canvas, { box: 'device-pixel-content-box' });
     const sync = () => this.sync();
-    this.stopHearing = [session.subscribe(sync), session.panels.subscribe(() => this.layOut())];
-    const before = session.zoom.onChange;
+    this.stopHearing = target.subscribe(sync);
+    const before = target.zoom.onChange;
     this.onZoomChange = before;
-    session.zoom.onChange = () => {
+    target.zoom.onChange = () => {
       before?.();
-      this.canvas.toggleAttribute('data-zoomed', !session.zoom.isFit);
+      this.canvas.toggleAttribute('data-zoomed', !target.zoom.isFit);
       this.redraw();
     };
     sync();
   }
 
   dispose(): void {
-    this.session.zoom.onChange = this.onZoomChange;
-    this.stopHearing.forEach((stop) => stop());
+    this.target.zoom.onChange = this.onZoomChange;
+    this.stopHearing();
+    this.fade?.remove();
     this.resizes.disconnect();
     this.events.abort();
     this.input.dispose();
@@ -79,41 +104,59 @@ export class PhotoStage {
       this.painter = new PhotoPainter(this.canvas);
     } catch (e) {
       console.error(e);
-      this.session.say('The graphics card can’t show photos here');
+      this.target.say('The graphics card can’t show photos here');
     }
   }
 
-  /** The session shows something else. */
+  /** The target shows something else, or beside something else. */
   private sync(): void {
-    const { painter, session: { shown, full } } = this;
-    painter?.setPreview(shown?.preview ?? null);
+    const { painter, target: { preview, full, fades } } = this;
+    this.layOut();
+    if (fades && preview && painter?.shows(preview) === false) this.fadeOut();
+    painter?.setPreview(preview);
     painter?.setFull(full);
     this.redraw();
   }
 
+  /** Lays the photo on screen over the next one, and lets it go slowly. */
+  private fadeOut(): void {
+    const { canvas, painter, drawn } = this;
+    if (!painter || !drawn?.[0] || canvas.width === 0 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    this.fade?.remove();
+    const copy = (this.fade = document.createElement('canvas'));
+    [copy.width, copy.height] = [canvas.width, canvas.height];
+    // The canvas is empty since its last frame: once more, and copied before this one ends.
+    painter.draw(...drawn);
+    copy.getContext('2d')!.drawImage(canvas, 0, 0);
+    copy.className = 'rbv-fade';
+    canvas.after(copy);
+    copy.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_MS, easing: 'ease-in-out' }).onfinish = () => copy.remove();
+  }
+
   private layOut(): void {
-    const { canvas, scale, session: { zoom, panels } } = this;
+    const { canvas, scale, target: { zoom, margins } } = this;
     const { width, height } = canvas.getBoundingClientRect();
     if (width === 0) return;
-    const { left, right, top } = insets(panels.reserved);
+    const { left, right, top, bottom } = margins;
     const [x, y] = [left * scale, top * scale];
     // What the display really draws per CSS pixel, which differs from `devicePixelRatio` by a rounding.
-    zoom.setArea({ x, y, width: Math.max(width - x - right * scale, 1), height: Math.max(height - y, 1) }, canvas.width / width);
+    zoom.setArea({ x, y, width: Math.max(width - x - right * scale, 1), height: Math.max(height - y - bottom * scale, 1) }, canvas.width / width);
   }
 
   private redraw(): void {
     if (this.frame !== 0) return;
     this.frame = requestAnimationFrame(() => {
       this.frame = 0;
-      // What the session freed since is not in the painter either: both changed in one go.
+      // What the target freed since is not in the painter either: both changed in one go.
       if (this.painter?.uploadMore()) this.redraw();
       this.draw();
     });
   }
 
   private draw(): void {
-    const { zoom, showClipping } = this.session;
-    this.painter?.draw(zoom.frame, zoom.crop, zoom.isFit, showClipping);
+    const { zoom, showClipping } = this.target;
+    this.drawn = [zoom.frame, zoom.crop, zoom.isFit, showClipping];
+    this.painter?.draw(...this.drawn);
   }
 
   private listen(): void {
@@ -138,11 +181,17 @@ export class PhotoStage {
       input.move(e.pointerId, at(e));
       if (e.pointerType !== 'touch') showBand(input.band(at(e))?.kind ?? null);
     });
-    on('pointerup', (e) => input.up(e.pointerId));
+    let isClick = false;
+    on('pointerup', (e) => (isClick = input.up(e.pointerId)));
     on('pointercancel', (e) => input.up(e.pointerId, true));
     on('pointerleave', () => showBand(null));
     let lastPointer = '';
-    on('click', (e) => (lastPointer = (e as PointerEvent).pointerType));
+    on('click', (e) => {
+      lastPointer = (e as PointerEvent).pointerType;
+      // The second click of a double one is only that.
+      if (isClick && e.detail < 2) this.target.clicked?.();
+      isClick = false;
+    });
     // A finger's double tap zooms.
     on('dblclick', (e) => lastPointer !== 'touch' && input.doubleClick(at(e)));
     on('contextmenu', () => input.cancel());

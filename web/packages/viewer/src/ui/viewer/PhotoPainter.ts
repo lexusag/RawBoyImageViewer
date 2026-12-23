@@ -162,6 +162,11 @@ export class PhotoPainter {
     this.gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
 
+  /** Whether [image] is what is shown; undefined while there is nothing. */
+  shows(image: LoadedImage): boolean | undefined {
+    return this.preview ? this.preview.image === image : undefined;
+  }
+
   /** The photo to show, at about the display's size; null for none. */
   setPreview(image: LoadedImage | null): void {
     if (image === (this.preview?.image ?? null)) return;

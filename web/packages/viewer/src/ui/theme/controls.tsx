@@ -1,13 +1,47 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { clamp } from '../../kit/Geometry.ts';
 import type { Range } from '../browser/layout.ts';
 import { Icon, type IconName } from './Icon.tsx';
 
-export function Button({ primary = false, title, onClick, children }: {
+export function Button({ primary = false, title, disabled, onClick, children }: {
   /** The one main thing to do in its area: amber. */
-  primary?: boolean; title?: string; onClick: () => void; children: ReactNode;
+  primary?: boolean; title?: string; disabled?: boolean; onClick: () => void; children: ReactNode;
 }) {
-  return <button type="button" title={title} className={`rbv-button${primary ? ' rbv-primary' : ''}`} onClick={onClick}>{children}</button>;
+  return (
+    <button type="button" title={title} disabled={disabled} className={`rbv-button${primary ? ' rbv-primary' : ''}`} onClick={onClick}>{children}</button>
+  );
+}
+
+/** A line of text to type. */
+export function TextField({ label, value, placeholder, isFocused = false, width, onChange, onEnter }: {
+  label: string; value: string; placeholder?: string;
+  /** Has the focus, and its text selected, when it appears. */
+  isFocused?: boolean; width?: number; onChange: (value: string) => void;
+  /** Enter here does this, and not what the dialog is for. */
+  onEnter?: () => void;
+}) {
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (isFocused) field.current!.select();
+  }, []);
+  return (
+    <input
+      ref={field} type="text" className="rbv-field-text" aria-label={label} placeholder={placeholder ?? label} spellCheck={false} style={{ width }}
+      data-rbv-first={isFocused || undefined} value={value} onChange={(e) => onChange(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' || !onEnter) return;
+        e.preventDefault();
+        onEnter();
+      }}
+    />
+  );
+}
+
+/** A tick with what it means. */
+export function Checkbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <label className="rbv-check"><input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />{label}</label>
+  );
 }
 
 /** An icon, amber while its option is [on]; without that it only does something. */

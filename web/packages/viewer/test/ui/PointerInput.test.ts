@@ -9,15 +9,19 @@ let sent: string[];
 let input: PointerInput;
 let taps: number;
 let wheelZooms: boolean;
+let navigates: boolean;
 
 beforeEach(() => {
   vi.useFakeTimers();
-  [sent, taps, wheelZooms] = [[], 0, false];
+  [sent, taps, wheelZooms, navigates] = [[], 0, false, true];
   zoom = new PhotoZoom();
   zoom.setArea({ x: 0, y: 0, width: 1000, height: 600 }, 2);
   zoom.setPhoto({ width: 6000, height: 4000 });
   input = new PointerInput({
     zoom, hasPhoto: true, size: { width: 1000, height: 600 },
+    get navigates() {
+      return navigates;
+    },
     get wheelZooms() {
       return wheelZooms;
     },
@@ -156,4 +160,32 @@ test('two fingers zoom about the point between them, and the last one left does 
   input.up(1);
   vi.advanceTimersByTime(1000);
   expect([sent, taps]).toEqual([[], 0]);
+});
+
+test('in Compare nothing changes the photo: the wheel and a double click zoom, and only a click is a click', () => {
+  navigates = false;
+  notch(0, false);
+  expect(zoom.isFit).toBe(false);
+  notch(1);
+  input.doubleClick(MIDDLE);
+  expect(zoom.devicePixels).toBe(1);
+  input.doubleClick(MIDDLE);
+  const bottom = { x: 900, y: 590 };
+  expect(input.band(bottom)).toBeNull();
+  drag(1, true, { x: 700, y: 300 }, { x: 600, y: 300 }, { x: 400, y: 300 });
+  drag(1, true, { x: 2, y: 300 }, { x: 60, y: 300 }, { x: 160, y: 300 });
+  expect(sent).toEqual([]);
+
+  const click = (to = MIDDLE) => {
+    input.down(1, MIDDLE, false);
+    if (to !== MIDDLE) input.move(1, to);
+    return input.up(1);
+  };
+  expect(click()).toBe(true);
+  input.doubleClick(MIDDLE);
+  expect([click(), click({ x: 560, y: 300 })]).toEqual([true, false]);
+  zoom.toFit();
+  input.down(1, MIDDLE, false);
+  vi.advanceTimersByTime(1000);
+  expect(input.up(1)).toBe(false); // it peeked
 });

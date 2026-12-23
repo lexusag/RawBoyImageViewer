@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
-import { SelectionSummary } from '../kit/index.ts';
+import { SelectionSummary, SlideshowOrder } from '../kit/index.ts';
 import type { AppModel } from './AppModel.ts';
 import { CACHE_LIMITS, cacheLimitMB, interfaceScale, Keys, UI_SCALES, useSetting } from './settings.ts';
 import { Button } from './theme/controls.tsx';
 import { installStyles } from './theme/styles.ts';
+
+const INTERVALS = Array.from({ length: SlideshowOrder.maxSeconds }, (_, i) => i + SlideshowOrder.minSeconds);
 
 /** The Viewer's settings, for the app's own settings window or page. */
 export function SettingsPanel({ app }: { app: AppModel }) {
@@ -13,6 +15,8 @@ export function SettingsPanel({ app }: { app: AppModel }) {
   const [openLast, setOpenLast] = useSetting<boolean>(settings, Keys.openLastFolder, true);
   const [wheel, setWheel] = useSetting<string>(settings, Keys.wheel, 'navigate');
   const [autoAdvance, setAutoAdvance] = useSetting<boolean>(settings, Keys.autoAdvance, true);
+  const [seconds, setSeconds] = useSetting<number>(settings, Keys.slideshowSeconds, SlideshowOrder.defaultSeconds);
+  const [random, setRandom] = useSetting<boolean>(settings, Keys.slideshowRandom, false);
   const [withoutAsking, setWithoutAsking] = useSetting<boolean>(settings, Keys.recycleWithoutAsking, false);
   const [chosenLimit, setLimit] = useSetting<number>(settings, Keys.cacheLimitMB, 0);
   const [cacheSize, setCacheSize] = useState<number | null>(null);
@@ -39,6 +43,14 @@ export function SettingsPanel({ app }: { app: AppModel }) {
           <option value="navigate">Changes photos (zooms once zoomed in)</option>
           <option value="zoom">Zooms</option>
         </select>
+      </Line>
+      <Line label="Slideshow: seconds per photo">
+        <select className="rbv-select" value={SlideshowOrder.clampedSeconds(seconds)} onChange={(e) => setSeconds(Number(e.target.value))}>
+          {INTERVALS.map((s) => <option key={s} value={s}>{s}</option>)}
+        </select>
+      </Line>
+      <Line label="Slideshow in random order">
+        <input type="checkbox" checked={random} onChange={(e) => setRandom(e.target.checked)} />
       </Line>
       <Line label="Go to the next photo after rating">
         <input type="checkbox" checked={autoAdvance} onChange={(e) => setAutoAdvance(e.target.checked)} />

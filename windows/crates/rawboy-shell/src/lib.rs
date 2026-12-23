@@ -5,6 +5,7 @@
 //! An app calls [`add`] first of all, names its window `main` and gives it `rawboy-shell:default`.
 #![cfg(windows)]
 
+use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -12,11 +13,16 @@ use rawboy_host::{ErrorCode, HostError, Result};
 use tauri::ipc::Channel;
 use tauri::plugin::TauriPlugin;
 use tauri::webview::PageLoadEvent;
-use tauri::{command, AppHandle, Builder, DragDropEvent, Manager, RunEvent, Runtime, State, Url, Window, WindowEvent};
+use tauri::{
+    command, AppHandle, Builder, DragDropEvent, Manager, PhysicalPosition, RunEvent, Runtime, State, Url, Window,
+    WindowEvent,
+};
 use tauri_plugin_window_state::StateFlags;
 
+mod apps;
 mod clipboard;
 mod dialogs;
+mod drag;
 mod main_window;
 mod menu;
 mod notify;
@@ -51,6 +57,11 @@ fn init<R: Runtime>() -> TauriPlugin<R> {
             pick,
             open_external,
             copy_files,
+            files_on_clipboard,
+            open_files,
+            apps_for,
+            open_files_with,
+            drag_files,
             set_progress,
             notify,
             displays,
@@ -96,9 +107,25 @@ fn init<R: Runtime>() -> TauriPlugin<R> {
 fn on_window_event(shell: &Shell, event: &WindowEvent) {
     match event {
         WindowEvent::CloseRequested { api, .. } if shell.ask_page_to_close() => api.prevent_close(),
-        WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) => {
-            let paths = paths.iter().map(|p| p.to_string_lossy().into_owned()).collect();
-            shell.open(Open { paths, ..Default::default() });
+        WindowEvent::DragDrop(drag) => {
+            let texts = |paths: &[PathBuf]| paths.iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>();
+            let copies = drag::copies();
+            let over = |paths, at: &PhysicalPosition<f64>, dropped| {
+                Event::Drag(Drag::Over { paths, x: at.x, y: at.y, copies, dropped })
+            };
+            match drag {
+                DragDropEvent::Enter { paths, position } => shell.send(over(Some(texts(paths)), position, false)),
+                DragDropEvent::Over { position } => shell.send(over(None, position, false)),
+                DragDropEvent::Drop { paths, position } => {
+                    let paths = texts(paths);
+                    let heard = shell.send(over(Some(paths.clone()), position, true));
+                    if !heard {
+                        shell.open(Open { paths, ..Default::default() });
+                    }
+                    heard
+                }
+                _ => shell.send(Event::Drag(Drag::Leave)),
+            };
         }
         _ => {}
     }
@@ -115,8 +142,25 @@ enum Event {
     Displays {
         displays: Vec<main_window::Display>,
     },
+    /// Files are dragged over the window.
+    Drag(Drag),
     /// The user closes the window: the page answers with [`closing`], then perhaps [`quit`].
     Closing,
+}
+
+#[derive(Clone, serde::Serialize)]
+#[serde(tag = "phase", rename_all = "camelCase")]
+enum Drag {
+    /// At [x] and [y] in the page, in physical pixels. The paths come with the first of these, and when they are dropped.
+    Over {
+        paths: Option<Vec<String>>,
+        x: f64,
+        y: f64,
+        /// Ctrl is held.
+        copies: bool,
+        dropped: bool,
+    },
+    Leave,
 }
 
 #[derive(Default)]
@@ -202,6 +246,38 @@ async fn open_external(url: String) -> Result<()> {
 #[command]
 async fn copy_files(paths: Vec<String>) -> Result<()> {
     blocking(move || clipboard::copy_files(&paths)).await
+}
+
+#[command]
+async fn files_on_clipboard() -> Result<Vec<String>> {
+    blocking(clipboard::files).await
+}
+
+#[command]
+async fn open_files(paths: Vec<String>) -> Result<()> {
+    blocking(move || apps::open(&paths)).await
+}
+
+#[command]
+async fn apps_for(path: String) -> Result<Vec<apps::App>> {
+    blocking(move || apps::for_file(&path)).await
+}
+
+/// With [app], or the one the user chooses.
+#[command]
+async fn open_files_with<R: Runtime>(window: Window<R>, paths: Vec<String>, app: Option<String>) -> Result<()> {
+    let owner = main_window::handle(&window)?;
+    blocking(move || match (app, paths.first()) {
+        (None, Some(path)) => apps::choose(owner, path),
+        (app, _) => apps::open_with(&paths, app.unwrap_or_default()),
+    })
+    .await
+}
+
+#[command]
+async fn drag_files<R: Runtime>(window: Window<R>, paths: Vec<String>) -> Result<()> {
+    let window = main_window::handle(&window)?;
+    blocking(move || drag::start(window, &paths)).await
 }
 
 #[command]
