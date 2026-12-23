@@ -1,27 +1,40 @@
+import { check } from '@tauri-apps/plugin-updater';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { LocalStorageSettings } from '../src/host/index.ts';
 import { SharedBuffers, TauriFileHost, TauriPictures, TauriShellHost } from '../src/host-tauri/index.ts';
 import { AppModel, BrowserRoot, SettingsPanel } from '../src/ui/index.ts';
+import { Licences } from './Licences.tsx';
+import { RawBoyDesktop } from './RawBoyDesktop.ts';
+import { UpdateBar } from './UpdateBar.tsx';
+import { Updates } from './Updates.ts';
+
+/** The release's, set by the installer's build; empty in any other. */
+declare const RAWBOY_VERSION: string;
+const version = `RawBoy Viewer ${RAWBOY_VERSION || '(test build)'}`;
 
 const shell = new TauriShellHost();
+const handOff = new RawBoyDesktop();
 const app = new AppModel({
-  files: new TauriFileHost(), pictures: new TauriPictures(new SharedBuffers()), settings: new LocalStorageSettings(), shell,
+  files: new TauriFileHost(), pictures: new TauriPictures(new SharedBuffers()), settings: new LocalStorageSettings(), shell, handOff, version,
 });
+// Only an installer's build knows where updates are.
+const updates = new Updates(() => (RAWBOY_VERSION ? check() : Promise.resolve(null)), () => app.saveBeforeQuit());
 
 /** WebView2's own keys (find, print, reload…), which would act on the page instead of the photos. */
 const WEB_KEYS = /^(F3|F5|F7|Ctrl\+(Shift\+)?Key[FGPR])$/;
 
 function Viewer() {
-  const [showsSettings, setShowsSettings] = useState(false);
+  const [panel, setPanel] = useState<'settings' | 'licences' | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     const commands: Record<string, () => void> = {
-      open: () => void app.chooseFolder(), settings: () => setShowsSettings(true),
+      open: () => void app.chooseFolder(), settings: () => setPanel('settings'),
       newFolder: () => void app.actions.newFolder(), rename: () => void app.actions.rename(), export: () => app.actions.export(),
       collage: () => app.actions.collage(), undo: () => void app.undo(), copy: () => void app.actions.copy(), paste: () => void app.actions.paste(),
-      selectAll: () => app.browser.selectAll(),
+      selectAll: () => app.browser.selectAll(), help: () => app.showHelp(), licences: () => setPanel('licences'),
+      updates: () => void updates.look(true),
     };
     void shell.setMenu([
       {
@@ -42,35 +55,49 @@ function Viewer() {
           { id: 'selectAll', label: 'Select &All', keys: 'Ctrl+A' },
         ],
       },
+      {
+        label: '&Help',
+        items: [
+          { id: 'help', label: '&Keys and Gestures', keys: 'F1' }, { separator: true },
+          { id: 'updates', label: 'Check for &Updates…' }, { id: 'licences', label: '&Licences' }, { separator: true },
+          { id: 'version', label: version, enabled: false },
+        ],
+      },
     ], (id) => app.isAsking || commands[id]?.());
   }, []);
   // Set again with the browser's own keys, which come first: Ctrl+F goes to its search field.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey && e.code === 'Comma') setShowsSettings(true);
+      if (e.ctrlKey && e.code === 'Comma') setPanel('settings');
       else if (!WEB_KEYS.test(`${e.ctrlKey ? 'Ctrl+' : ''}${e.shiftKey ? 'Shift+' : ''}${e.code}`)) return;
       e.preventDefault();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [showsSettings]);
+  }, [panel]);
   useEffect(() => {
-    if (showsSettings) dialog.current?.showModal();
-  }, [showsSettings]);
+    if (panel) dialog.current?.showModal();
+  }, [panel]);
 
   return (
     <>
-      <BrowserRoot app={app} isActive={!showsSettings} />
-      {showsSettings && (
+      <BrowserRoot app={app} isActive={!panel} />
+      <UpdateBar updates={updates} />
+      {panel && (
         <dialog
-          ref={dialog} className="settings" aria-label="Settings" onClose={() => setShowsSettings(false)}
+          ref={dialog} className={panel} aria-label={panel === 'settings' ? 'Settings' : 'Licences'} onClose={() => setPanel(null)}
           onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
-        ><SettingsPanel app={app} /></dialog>
+        >{panel === 'settings' ? <SettingsPanel app={app} /> : <Licences />}</dialog>
       )}
     </>
   );
 }
 
+// It may be installed, or removed, while this app is open.
+const lookForRawBoy = () => void handOff.look();
+lookForRawBoy();
+window.addEventListener('focus', lookForRawBoy);
+void updates.look(false);
 createRoot(document.getElementById('root')!).render(<Viewer />);
 // A file or folder the app was started with comes first.
 shell.onOpenPaths(([path]) => path !== undefined && void app.open(path));

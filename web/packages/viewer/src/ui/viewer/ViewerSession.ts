@@ -250,7 +250,14 @@ export class ViewerSession extends Observable implements StageTarget {
       case 'compare': return this.current ? this.app.openCompare([this.current.id]) : undefined;
       case 'crop': return void this.startCrop();
       case 'file': return this.fileAction(command.action);
+      case 'openInEditor': return this.outside(() => void this.app.actions.openInEditor());
     }
+  }
+
+  /** Before something else shows over the photo, or beside it. */
+  private outside(action: () => void): void {
+    if (this.slideshow.isRunning) this.toggleSlideshow();
+    action();
   }
 
   private fileAction(action: FileAction): void {
@@ -261,7 +268,8 @@ export class ViewerSession extends Observable implements StageTarget {
       case 'clipboard': return void actions.copy();
       case 'copyTo': return void actions.sendTo('copy');
       case 'moveTo': return void actions.sendTo('move');
-      // The rest is for several photos, or for RawBoy Desktop.
+      case 'sendToAuto': return action.as ? void actions.sendToAuto(action.as) : undefined;
+      // The rest is for several photos.
     }
   }
 

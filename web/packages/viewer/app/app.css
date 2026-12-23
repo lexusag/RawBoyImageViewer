@@ -1,4 +1,12 @@
 html, body, #root { height: 100%; margin: 0; overflow: hidden; background: #121212; }
 
-.settings { width: 460px; padding: 0; border: 1px solid #333338; border-radius: 12px; background: #121212; }
-.settings::backdrop { background: #000000a0; }
+.settings, .licences:where(dialog) { width: 460px; padding: 0; border: 1px solid #333338; border-radius: 12px; background: #121212; }
+dialog.licences { width: min(760px, 90vw); color: #eeeef0; }
+pre.licences { max-height: 75vh; margin: 0; padding: 16px; overflow: auto; font: 12px/1.5 Consolas, monospace; white-space: pre-wrap; user-select: text; }
+:is(.settings, .licences)::backdrop { background: #000000a0; }
+
+.rbv-root.update {
+  position: fixed; bottom: 16px; left: 50%; width: max-content; max-width: 90vw; height: auto; transform: translateX(-50%); z-index: 10;
+  display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--rbv-hairline); border-radius: 12px;
+  background: var(--rbv-graphite-surface);
+}

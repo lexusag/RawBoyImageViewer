@@ -49,7 +49,9 @@ export function Sidebar({ width }: { width: number }) {
         />
       </Heading>
       {favourites.length === 0 && <div className="rbv-label" style={{ padding: '0 8px 8px' }}>Star a folder, or right-click one, to keep it here.</div>}
-      {favourites.map((path) => <FolderRow key={path} path={path} title={files.paths.name(path)} icon="star" isTree />)}
+      <Tree label="Favourites">
+        {favourites.map((path) => <FolderRow key={path} path={path} title={files.paths.name(path)} icon="star" isTree />)}
+      </Tree>
     </section>
   );
   const recentPart = recentListed.length > 0 && (
@@ -60,12 +62,14 @@ export function Sidebar({ width }: { width: number }) {
           label={pinRecent ? 'Recent stays in view while the rest scrolls: click to unpin' : 'Keep recent in view'}
         />
       </Heading>
-      {recentListed.map((path) => (
-        <FolderRow
-          key={path} path={path} title={files.paths.name(path)} icon={browser.isPinnedRecent(path) ? 'pin' : 'clock'}
-          subtitle={parents(path, files.paths)}
-        />
-      ))}
+      <Tree label="Recent">
+        {recentListed.map((path) => (
+          <FolderRow
+            key={path} path={path} title={files.paths.name(path)} icon={browser.isPinnedRecent(path) ? 'pin' : 'clock'}
+            subtitle={parents(path, files.paths)}
+          />
+        ))}
+      </Tree>
     </section>
   );
   const isStripShown = pinFavourites || (pinRecent && recentPart);
@@ -77,15 +81,22 @@ export function Sidebar({ width }: { width: number }) {
         {!pinRecent && recentPart}
         <section>
           <div onContextMenu={(e) => openMenu(e, [{ label: 'Refresh Places', run: () => browser.refreshTree() }])}><Heading title="Places" /></div>
-          {places.map((place) => (
-            <FolderRow
-              key={place.path} path={place.path} title={place.name} icon={PLACE_ICONS[place.kind]} isTree followsCurrent={place === nearest}
-            />
-          ))}
+          <Tree label="Places">
+            {places.map((place) => (
+              <FolderRow
+                key={place.path} path={place.path} title={place.name} icon={PLACE_ICONS[place.kind]} isTree followsCurrent={place === nearest}
+              />
+            ))}
+          </Tree>
         </section>
       </div>
     </nav>
   );
+}
+
+/** Folder rows, for a screen reader; nothing without any. */
+function Tree({ label, children }: { label: string; children: ReactNode[] }) {
+  return children.length > 0 && <div role="tree" aria-label={label}>{children}</div>;
 }
 
 function Heading({ title, children }: { title: string; children?: ReactNode }) {
@@ -101,6 +112,12 @@ export function parents(path: string, paths: { parent(path: string): string | nu
   const names: string[] = [];
   for (let at = paths.parent(path); at !== null && names.length < 3; at = paths.parent(at)) names.unshift(paths.name(at));
   return names.filter((name) => name !== '' && name !== '/').join(' / ');
+}
+
+/** The folder above or below [row] gets the focus. */
+function focusNext(row: HTMLElement, by: number): void {
+  const rows = [...row.closest('nav')!.querySelectorAll<HTMLElement>('.rbv-folder')];
+  rows[rows.indexOf(row) + by]?.focus();
 }
 
 /** A folder: a click opens it in the grid, the chevron shows its subfolders. */
@@ -143,19 +160,23 @@ function FolderRow({ path, title, icon, subtitle, depth = 0, isTree = false, fol
   return (
     <>
       <div
-        ref={row} className="rbv-folder" {...dropsInto(path)} role="button" tabIndex={0} aria-current={isCurrent} title={path}
+        ref={row} className="rbv-folder" {...dropsInto(path)} role="treeitem" tabIndex={0} aria-level={depth + 1}
+        aria-expanded={isTree && children?.length !== 0 ? isOpen : undefined} aria-selected={isCurrent} aria-current={isCurrent}
+        aria-label={subtitle ? `${title}, ${subtitle}` : title} title={path}
         style={{ paddingLeft: Math.min(depth, DEEPEST_INDENT) * 14 + 4 }} onClick={open} onContextMenu={(e) => openMenu(e, folderMenu(app, path, true))}
         onKeyDown={(e) => {
           if (e.target !== e.currentTarget) return;
           if (e.key === 'Enter' || e.key === ' ') open();
           else if (isTree && e.key === 'ArrowRight') setOpen(true);
           else if (isTree && e.key === 'ArrowLeft') setOpen(false);
+          else if (e.key === 'ArrowDown') focusNext(e.currentTarget, 1);
+          else if (e.key === 'ArrowUp') focusNext(e.currentTarget, -1);
           else return;
           e.preventDefault();
         }}
       >
         <button
-          type="button" className="rbv-chevron" tabIndex={-1} aria-label="Subfolders" aria-expanded={isOpen}
+          type="button" className="rbv-chevron" tabIndex={-1} aria-hidden aria-expanded={isOpen}
           style={{ visibility: isTree && children?.length !== 0 ? undefined : 'hidden' }}
           onClick={(e) => {
             e.stopPropagation();

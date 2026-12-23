@@ -55,7 +55,7 @@ jobs:
           echo "$files" | grep -Eq '^(android/|Packages/Tests/RawBoyBrowseKitTests/Fixtures/|\.github/workflows/ci\.yml$)' && android=true
           echo "$files" | grep -Eq '^(\.github/|tools/ci/)' && workflows=true
           echo "$files" | grep -Eq '^(web/|Packages/Tests/RawBoyBrowseKitTests/Fixtures/|Packages/Sources/RawBoyBrowseKit/DesignTokens\.swift$|\.github/workflows/ci\.yml$)' && web=true
-          echo "$files" | grep -Eq '^(windows/|web/package-lock\.json$|web/packages/viewer/(app/|src/|test/tauri/)|\.github/workflows/ci\.yml$)' && windows=true
+          echo "$files" | grep -Eq '^(windows/|web/package-lock\.json$|web/packages/viewer/(app/|src/|test/tauri/)|\.github/workflows/(ci|windows-installer)\.yml$)' && windows=true
           echo "app=$app android=$android workflows=$workflows web=$web windows=$windows"
           out "$app" "$android" "$workflows" "$web" "$windows"
 
@@ -229,6 +229,13 @@ jobs:
       - name: The web package's hosts in a real window (the FileHost contract, dialogs, quitting)
         run: cargo run --locked -p rawboy-host-contract
 
+      # A debug build, made with the tests.
+      - name: Cull a folder in the app
+        timeout-minutes: 10
+        run: |
+          cargo build --locked -p rawboy-viewer
+          node tools/smoke.mjs target/debug/rawboy-viewer.exe
+
       # One file that runs as it is: to try a pull request on a Windows computer.
       - name: Build RawBoy Viewer
         run: cargo build --locked --release -p rawboy-viewer
@@ -239,6 +246,14 @@ jobs:
           path: windows/target/release/rawboy-viewer.exe
           if-no-files-found: error
           retention-days: 14
+
+  windows-installer:
+    name: Windows installer
+    needs: changes
+    if: needs.changes.outputs.windows == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/windows-installer.yml
 
   # actionlint over the workflows (the release workflow runs rarely, so its mistakes otherwise surface on release day),
   # with shellcheck at warning level for the run scripts.
@@ -260,7 +275,7 @@ jobs:
   # it checks changed, red when anything failed or was cancelled. Add new jobs to `needs`.
   ci-passed:
     name: CI passed
-    needs: [changes, lint, build, android, web, windows, workflows]
+    needs: [changes, lint, build, android, web, windows, windows-installer, workflows]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -1,0 +1,86 @@
+# RawBoy Viewer for Windows with a release's version, only when asked for: a published release doesn't get it by itself.
+# See docs/releasing.md.
+name: Windows release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build (v0.8.0)
+        required: true
+      attach:
+        description: Attach the installers to the release and tell installed apps (otherwise only build them)
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: windows-release
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - id: version
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$TAG is not vX.Y.Z"; exit 1; }
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+  installer:
+    needs: version
+    permissions:
+      contents: read
+    uses: ./.github/workflows/windows-installer.yml
+    with:
+      ref: ${{ inputs.tag }}
+      version: ${{ needs.version.outputs.version }}
+    secrets:
+      WINDOWS_UPDATE_KEY: ${{ secrets.WINDOWS_UPDATE_KEY }}
+      WINDOWS_UPDATE_KEY_PASSWORD: ${{ secrets.WINDOWS_UPDATE_KEY_PASSWORD }}
+
+  # What installed apps ask is on a release of its own: the newest release doesn't always have a Windows build.
+  attach:
+    needs: installer
+    if: inputs.attach
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.tag }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: rawboy-viewer-installer-*-${{ github.sha }}
+          path: built
+
+      - name: Attach
+        run: |
+          mkdir dist
+          for arch in x64 arm64; do
+            for suffix in "" .sig; do
+              for file in built/rawboy-viewer-installer-"$arch"-*/*-setup.exe"$suffix"; do
+                if [ -e "$file" ]; then mv "$file" "dist/RawBoy-Viewer-$TAG-$arch-setup.exe$suffix"; fi
+              done
+            done
+          done
+          gh release upload "$TAG" dist/*-setup.exe --clobber
+
+      - name: Tell installed apps
+        run: |
+          if ! ls dist/*.sig > /dev/null 2>&1; then echo "::warning::No WINDOWS_UPDATE_KEY: installed apps don't get this version"; exit 0; fi
+          node windows/tools/update-manifest.mjs "$TAG" dist > latest.json
+          gh release view windows-updates > /dev/null 2>&1 || gh release create windows-updates --prerelease --latest=false \
+            --title "RawBoy Viewer for Windows: updates" --notes "What installed apps ask about updates. The downloads are on the releases themselves."
+          gh release upload windows-updates latest.json --clobber

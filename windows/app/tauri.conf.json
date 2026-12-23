@@ -23,5 +23,16 @@
       }
     }
   },
-  "bundle": { "active": false, "icon": ["icons/icon.ico"] }
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "RawBoy",
+    "homepage": "https://github.com/lexusag/RawBoyImageViewer",
+    "category": "Photography",
+    "shortDescription": "Views and culls photos",
+    "windows": {
+      "nsis": { "installMode": "currentUser", "installerIcon": "icons/icon.ico", "installerHooks": "installer/hooks.nsh" }
+    },
+    "icon": ["icons/icon.ico"]
+  }
 }

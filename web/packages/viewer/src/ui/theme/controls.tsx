@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { clamp } from '../../kit/Geometry.ts';
 import type { Range } from '../browser/layout.ts';
 import { Icon, type IconName } from './Icon.tsx';
@@ -59,10 +59,19 @@ export function IconButton({ icon, label, on, filled, size, disabled, onClick }:
 export function Segmented<T extends string>({ label, options, value, onChange }: {
   label: string; options: readonly (readonly [T, string])[]; value: T; onChange: (value: T) => void;
 }) {
+  // As radio buttons do: Tab goes to the chosen one, arrows choose.
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+    if (step === undefined) return;
+    e.preventDefault();
+    const at = (options.findIndex(([option]) => option === value) + step + options.length) % options.length;
+    onChange(options[at][0]);
+    (e.currentTarget.children[at] as HTMLElement).focus();
+  };
   return (
-    <div className="rbv-segmented" role="radiogroup" aria-label={label}>
+    <div className="rbv-segmented" role="radiogroup" aria-label={label} onKeyDown={onKeyDown}>
       {options.map(([option, title]) => (
-        <button key={option} type="button" role="radio" aria-checked={option === value} onClick={() => onChange(option)}>{title}</button>
+        <button key={option} type="button" role="radio" aria-checked={option === value} tabIndex={option === value ? 0 : -1} onClick={() => onChange(option)}>{title}</button>
       ))}
     </div>
   );

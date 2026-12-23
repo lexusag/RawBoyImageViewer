@@ -1,7 +1,7 @@
 import type { App } from '../../host/ShellHost.ts';
 import { HostError, type FileHost } from '../../host/index.ts';
 import type { ExportOptions } from '../../imaging/index.ts';
-import { RecentFolders, RenameItem, RenameTemplate, SelectionSummary } from '../../kit/index.ts';
+import { AutoImport, RecentFolders, RenameItem, RenameTemplate, SelectionSummary } from '../../kit/index.ts';
 import type { AppModel } from '../AppModel.ts';
 import type { GridEntry } from '../browser/BrowserModel.ts';
 import type { BrowsePhoto } from '../browser/FolderScanner.ts';
@@ -51,7 +51,8 @@ export type AppDialog =
   | { readonly kind: 'export'; readonly request: ExportRequest }
   | { readonly kind: 'rename'; readonly photos: readonly BrowsePhoto[]; readonly existing: readonly string[] }
   | { readonly kind: 'collage'; readonly photos: ExportRequest['photos']; readonly folder: string }
-  | { readonly kind: 'name'; readonly question: NameQuestion };
+  | { readonly kind: 'name'; readonly question: NameQuestion }
+  | { readonly kind: 'help' };
 
 /** Why [name] can't be a folder's, or null when it can. */
 export function refusedName(name: string, taken: ReadonlySet<string>): string | null {
@@ -460,6 +461,36 @@ export class FileActions extends Observable {
   }
 
   // Other programs
+
+  get canSendToRawBoy(): boolean {
+    return this.app.hosts.handOff?.isAvailable === true;
+  }
+
+  /** Opens the first of [photos] in RawBoy Desktop, which edits one at a time; without it, with a program Windows asks for. */
+  async openInEditor(photos = this.targets.photos): Promise<void> {
+    const { handOff, shell } = this.app.hosts;
+    const [photo] = photos;
+    if (!photo) return;
+    if (!handOff || !this.canSendToRawBoy) return shell?.can.openFiles ? this.openWith([photo], null) : undefined;
+    // The editor reads the sidecars.
+    await this.app.culling.finishWrites();
+    await handOff.openInEditor(photo.path).then(
+      () => this.say(photos.length > 1 ? `Opening ${photo.id} only: RawBoy Pro takes one photo at a time` : `Opening ${photo.id} in RawBoy Pro`),
+      (e: unknown) => this.say(`Couldn’t open RawBoy Desktop: ${reasonOf(e)}`),
+    );
+  }
+
+  /** Adds [targets] to RawBoy Auto's batch. */
+  async sendToAuto(how: AutoImport, { photos, folders }: Targets = this.targets): Promise<void> {
+    const { handOff } = this.app.hosts;
+    const pictures = photos.filter(isPicture);
+    if (!handOff || !this.canSendToRawBoy || pictures.length + folders.length === 0) return;
+    await this.app.culling.finishWrites();
+    await handOff.sendToAuto([...folders, ...pictures.map((photo) => photo.path)], how).then(
+      () => this.say(`Sent ${things(pictures.length, folders.length)} to RawBoy Auto as ${AutoImport.label(how)}`),
+      (e: unknown) => this.say(`Couldn’t send to RawBoy Auto: ${reasonOf(e)}`),
+    );
+  }
 
   /** Opens the files as a double click in File Explorer does. */
   async openOutside(paths: readonly string[]): Promise<void> {

@@ -8,6 +8,7 @@ import { CullingStore } from './culling/CullingStore.ts';
 import { FileActions, type AppDialog } from './culling/FileActions.ts';
 import type { RefusedPhoto } from './culling/FileMoves.ts';
 import { Observable } from './Observable.ts';
+import type { PhotoHandOff } from './PhotoHandOff.ts';
 import { cacheLimitMB, Keys, setting } from './settings.ts';
 import { isPicture, ViewerSession } from './viewer/ViewerSession.ts';
 import { defaultOptions, type ViewerOptions } from './ViewerOptions.ts';
@@ -21,6 +22,10 @@ export interface ViewerHosts {
   shell?: ShellHost;
   /** Develops raws, for those without a large enough JPEG inside. */
   raws?: RawDeveloper;
+  /** RawBoy Desktop, to edit photos in. */
+  handOff?: PhotoHandOff;
+  /** The app's name and version, for Help. */
+  version?: string;
 }
 
 /** Asked before photos go to the Recycle Bin, and told when they couldn't. */
@@ -114,6 +119,11 @@ export class AppModel extends Observable {
   show(dialog: AppDialog | null): void {
     this.dialog = dialog;
     this.changed();
+  }
+
+  /** Every key and gesture, in a window. */
+  showHelp(): void {
+    if (!this.isAsking) this.show({ kind: 'help' });
   }
 
   /** Opens what the system or a drop handed over: a folder in the browser, or a photo with its folder behind it. */
@@ -332,7 +342,7 @@ export class AppModel extends Observable {
   }
 
   /** The app is closing: what is still unsaved goes to disk first; asks when it couldn't. */
-  private async saveBeforeQuit(): Promise<QuitQuestion | null> {
+  async saveBeforeQuit(): Promise<QuitQuestion | null> {
     await this.culling.finishWrites();
     if (this.actions.exporting?.isRunning) {
       return { message: 'Photos are still being exported. The ones that are done are safe.', confirmLabel: 'Quit Anyway' };

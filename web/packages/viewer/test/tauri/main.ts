@@ -428,7 +428,7 @@ test('nothing is dragged once the mouse button is up', async () => {
   await expect(shell.dragFiles([host.paths.join(folder, 'none.jpg')])).rejects.toMatchObject({ code: 'notFound' });
 });
 
-test('exports a photo with its EXIF, renames, copies and makes folders, all on a real disk', async () => {
+test('exports, copies and moves photos on a real disk, and undoes the move', async () => {
   const folder = await newFolder();
   const photo = await jpeg(60, 40, (c) => c.fillRect(0, 0, 60, 40));
   for (const name of ['a.jpg', 'b.jpg']) await host.writeFileAtomic(host.paths.join(folder, name), photo);

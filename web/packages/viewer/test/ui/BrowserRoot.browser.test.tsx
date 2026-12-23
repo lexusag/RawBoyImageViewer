@@ -206,3 +206,54 @@ test('Delete is for selected photos only', async () => {
   await act(async () => app.question!.answer(null));
   expect(page.querySelector('dialog')).toBeNull();
 });
+
+test('a screen reader hears the photo the keys are on', async () => {
+  await browse();
+  await key('ArrowRight');
+  await key('Digit4');
+  const scroller = page.querySelector('.rbv-scroller')!;
+  expect(document.activeElement).toBe(scroller);
+  const current = document.getElementById(scroller.getAttribute('aria-activedescendant')!)!;
+  expect(current.getAttribute('aria-label')).toMatch(/^IMG_001\.jpg, JPG, 4 stars$/);
+  expect(current.getAttribute('aria-selected')).toBe('true');
+});
+
+test('the menu key opens the menu of the photo the keys are on', async () => {
+  await browse();
+  await key('ArrowRight');
+  await mouse('contextmenu', page.querySelector('.rbv-scroller')!);
+  expect(selected()).toEqual(['IMG_001.jpg']);
+  expect(page.querySelector('[role=menu]')!.textContent).toContain('Rename');
+});
+
+test('the arrow keys choose among buttons of which one is on, and go through the folders', async () => {
+  await browse();
+  const group = page.querySelector('.rbv-segmented')!;
+  const chosen = () => group.querySelector<HTMLElement>('[aria-checked=true]')!;
+  const before = chosen();
+  before.focus();
+  await key('ArrowRight', {}, before);
+  expect(chosen()).not.toBe(before);
+  expect(document.activeElement).toBe(chosen());
+  expect(group.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+  // The grid's keys rested meanwhile.
+  expect(selected()).toEqual([]);
+
+  const folders = all('[role=treeitem]');
+  folders[0].focus();
+  await key('ArrowDown', {}, folders[0]);
+  expect(document.activeElement).toBe(folders[1]);
+});
+
+test.each<[string, KeyboardEventInit]>([['F1', {}], ['Slash', { ctrlKey: true }], ['Digit7', { key: '?', shiftKey: true }]])('%s shows Help, but for "?" in the search field', async (code, init) => {
+  await browse();
+  await key(code, init, page.querySelector('.rbv-search input')!);
+  expect(page.querySelector('dialog') === null).toBe(init.key === '?');
+  await act(async () => app.show(null));
+  await key(code, init);
+  const dialog = page.querySelector('dialog')!;
+  expect(dialog.textContent).toContain('Undo the last rating');
+  expect(dialog.textContent).not.toContain('RawBoy Desktop');
+  await act(async () => [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Close')!.click());
+  expect(page.querySelector('dialog')).toBeNull();
+});

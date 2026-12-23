@@ -54,6 +54,7 @@ export function Toolbar({ width }: { width: number }) {
           />
         </>
       )}
+      <IconButton icon="help" label="Keys and gestures (F1)" onClick={() => app.showHelp()} />
       {app.hosts.shell?.can.pickFolder && <Button onClick={() => void app.chooseFolder()}>Open…</Button>}
     </div>
   );

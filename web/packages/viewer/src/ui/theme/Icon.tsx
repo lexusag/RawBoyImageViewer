@@ -22,6 +22,7 @@ const PATHS = {
   flag: 'M4 14V2.5h8l-2 3 2 3H4',
   folder: 'M1.5 12.5v-9H6l1.5 2h7v7z',
   grid: 'M2.5 2.5H7V7H2.5zM9 2.5h4.5V7H9zM2.5 9H7v4.5H2.5zM9 9h4.5v4.5H9z',
+  help: 'M8 2a6 6 0 1 1 0 12A6 6 0 0 1 8 2M6.2 6.4a1.8 1.8 0 1 1 2.6 1.6c-.6.3-.8.6-.8 1.2M8 11.2h.01',
   home: 'M2 8l6-5.5L14 8M4 6.5v7h8v-7',
   landscape: 'M1.5 4h13v8h-13z',
   last: 'M12 3.5v9M3.5 3.5l6 4.5-6 4.5z',

@@ -4,7 +4,7 @@ import { useApp } from '../AppContext.ts';
 import { photoMenu } from '../browser/menus.ts';
 import { ratingText, spokenRating } from '../culling/describe.ts';
 import { useObserved } from '../Observable.ts';
-import { MenuHost, useMenu } from '../theme/Menu.tsx';
+import { forwardMenu, MenuHost, useMenu } from '../theme/Menu.tsx';
 import { ActionPanel } from './ActionPanel.tsx';
 import { CropBar, CropOverlay } from './CropOverlay.tsx';
 import { installCursors } from './cursors.ts';
@@ -54,6 +54,7 @@ function Frame({ children }: { children: ReactNode }) {
     <div
       ref={element} className="rbv-viewer" tabIndex={-1} role="region" aria-label="Viewer" data-fills-screen={app.fillsScreen}
       onPointerMove={onPointer} onPointerEnter={onPointer} onPointerLeave={() => viewer.panels.pointerMoved(null)}
+      onContextMenu={(e) => e.target === e.currentTarget && forwardMenu(e, e.currentTarget.querySelector('canvas'))}
     >
       <MenuHost scale={scale}>{children}</MenuHost>
     </div>
@@ -79,17 +80,19 @@ function Viewer() {
   const { left, right, top } = insets(panels.reserved);
   const position = `${index + 1} / ${photos.length}`;
   const stars = ratingText(rating);
+  const spoken = [current?.id, `${index + 1} of ${photos.length}`, spokenRating(rating)].filter(Boolean).join(', ');
   const middle: CSSProperties = { left: `calc(50% + ${(left - right) / 2}px)`, transform: 'translateX(-50%)' };
   return (
     <>
       <canvas
         // A canvas keeps its context: another interface size starts with a new one.
-        key={scale} ref={canvas} role="img" aria-label={[current?.id, `${index + 1} of ${photos.length}`, spokenRating(rating)].filter(Boolean).join(', ')}
+        key={scale} ref={canvas} role="img" aria-label={spoken}
         onContextMenu={(e) => current && !cropTool && openMenu(e, [
           ...photoMenu(app, current).slice(1), null, { label: 'Back to Browser', run: () => viewer.close() },
         ])}
       />
-      {error !== null && <div className="rbv-viewer-error" style={{ left, right, top, bottom: 0 }}>{error}</div>}
+      <div className="rbv-spoken" role="status">{slideshow.isRunning ? '' : spoken}</div>
+      {error !== null && <div role="alert" className="rbv-viewer-error" style={{ left, right, top, bottom: 0 }}>{error}</div>}
       {cropTool && <CropOverlay tool={cropTool} />}
       {isLoading && <div className="rbv-spinner" />}
       {stars !== '' && !cropTool && (

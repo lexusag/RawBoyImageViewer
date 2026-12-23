@@ -181,9 +181,15 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
       commands rest.
     - `FileDrops` takes files dragged over the window: a folder tile, a folder in the sidebar or the open folder. Windows always shows its "copy"
       pointer, so the page's own hint says whether it moves. A drag of ours that comes back is known by its paths.
-    - Not there yet: videos, Help, handing photos to RawBoy Desktop.
+    - `help/HelpContent.ts` is Help (F1, "?", Ctrl+/): `HelpContent.test.ts` fails when a key of `keys.ts` isn't in it. Handing photos to RawBoy Desktop
+      is the host's `PhotoHandOff`; without one its menu lines don't exist and `E` asks Windows for a program.
+    - Screen readers: the grid keeps the focus and names the current tile (`aria-activedescendant`, `spokenEntry`); the viewer and Compare tell of the
+      photo in a hidden `role=status` (`rbv-spoken`). Shift+F10 arrives at whatever has the focus: `forwardMenu` passes it to the photo.
+    - Contrast themes: `forced-colors` puts the theme's colours into the tokens, so colours have to come from tokens to follow it.
+    - Not there yet: videos (after the Mac's).
   - `story/` (`npm run story`): the screens in any browser over a disk in memory, with a folder of 5,000 photos; `#controls` shows the controls.
-  - `app/`: the page of `windows/app`.
+  - `app/`: the page of `windows/app`, with its menus, updates (`Updates`), licences and `RawBoyDesktop`. `RAWBOY_VERSION` is the version in it; without
+    one it is a test build, which looks for no updates.
   - `contract.ts` (`@rawboy/viewer/host/contract`): the tests every `FileHost` must pass. A new rule for hosts goes there.
   - `src/kit/`: `RawBoyBrowseKit` in TypeScript, module for module (same names; an enum's functions are on a constant of its
     name, `PhotoGroups.group(names)`), with the Swift tests in `test/kit/`. A change to a Swift module needs the same change
@@ -220,7 +226,12 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
     - `drag.rs` starts a drag from a message to the window, not from a command: it blocks the thread that owns the window, with its own message loop.
     - Displays: `WM_DISPLAYCHANGE` through a window subclass, then `placement::corrected` (RawBoy's `WindowPlacement`).
   - `app/` is RawBoy Viewer for Windows, not released yet: both plugins and a window for the page of `web/packages/viewer/app`
-    (`npm run build:app-page -w packages/viewer` first). CI's `windows` job attaches the program to its run, to try a pull request with.
+    (`npm run build:app-page -w packages/viewer` first). CI's `windows` job attaches the program to its run, `windows-installer.yml` the installers.
+    - `hand_off.rs` starts RawBoy Desktop and nothing else: the program its installer registered for `rawboy-desktop:` links. A command of the app's goes
+      in the handler, `build.rs` and `capabilities/default.json`.
+    - `installer/hooks.nsh` offers the app for photos (never as the default); `installer.test.ts` compares its types with the Kit's.
+    - `tools/`: `smoke.mjs` culls a folder in a debug build over the DevTools protocol, `check-installer.ps1` installs and removes it (both in CI),
+      `notices.mjs` writes the licences, `update-manifest.mjs` what installed apps are told. Releasing: docs/releasing.md.
   - `contract/`: a small app whose page (`web/packages/viewer/test/tauri`) checks both plugins in WebView2, `contract.ts` first, with
     `tinyVitest.ts` in Vitest's place: a matcher `contract.ts` starts to use has to be added there.
   - `list_folder` returns everything; what is a photo is the Kit's decision, so there is no list of file types in Rust. Names for
