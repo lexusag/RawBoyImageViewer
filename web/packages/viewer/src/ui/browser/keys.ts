@@ -47,6 +47,7 @@ export function browserKey(app: AppModel, { code, ctrlKey, metaKey, altKey, shif
   // Still held since the viewer closed, or opening it.
   else if (repeat && code !== 'Backspace') return true;
   else if (code === 'F2') void actions.rename();
+  else if (code === 'KeyE') void actions.openInEditor();
   else if (code === 'Escape') browser.clearSelection();
   else if (code === 'Backspace') void browser.goUp();
   else if (code === 'Enter' || code === 'NumpadEnter' || code === 'Space') {

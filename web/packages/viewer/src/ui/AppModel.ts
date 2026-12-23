@@ -7,6 +7,7 @@ import { CompareSession } from './compare/CompareSession.ts';
 import { CullingStore } from './culling/CullingStore.ts';
 import { FileActions, type AppDialog } from './culling/FileActions.ts';
 import type { RefusedPhoto } from './culling/FileMoves.ts';
+import type { HelpSection } from './help/HelpContent.ts';
 import { Observable } from './Observable.ts';
 import type { PhotoHandOff } from './PhotoHandOff.ts';
 import { cacheLimitMB, Keys, setting } from './settings.ts';
@@ -26,6 +27,8 @@ export interface ViewerHosts {
   handOff?: PhotoHandOff;
   /** The app's name and version, for Help. */
   version?: string;
+  /** The app's own keys, which come first in Help. */
+  help?: readonly HelpSection[];
 }
 
 /** Asked before photos go to the Recycle Bin, and told when they couldn't. */
@@ -56,6 +59,8 @@ export class AppModel extends Observable {
   question: RecycleQuestion | null = null;
   /** What is being chosen in a window over the rest. */
   dialog: AppDialog | null = null;
+  /** How the viewer was opened this time, when that isn't as [options] say. */
+  private staysInWindow: boolean | null = null;
   /** The folders found to have no Recycle Bin. */
   private readonly binless = new Set<string>();
   private unwatch: Unsubscribe | null = null;
@@ -144,8 +149,12 @@ export class AppModel extends Observable {
     return this.browser.load(folder);
   }
 
-  /** What a double click or Enter does with a photo: the viewer, on the browser's photos in its order. */
-  openPhoto(id: string): void {
+  /**
+   * What a double click or Enter does with a photo: the viewer, on the browser's photos in its order. [inHostWindow] is for
+   * this time only, in place of the option.
+   */
+  openPhoto(id: string, inHostWindow?: boolean): void {
+    if (!this.viewer.isOpen) this.staysInWindow = inHostWindow ?? null;
     this.browser.select(id);
     // The viewer shows pictures only: a video opens in the program it belongs to.
     const { current } = this.browser;
@@ -159,7 +168,14 @@ export class AppModel extends Observable {
     if (this.viewer.isOpen && !this.viewer.slideshow.isRunning) this.viewer.toggleSlideshow();
   }
 
-  private closeViews(): void {
+  /** The viewer on the photo that is current in the browser, the other way than the option says: over the display, or in the window. */
+  openTheOtherWay(): void {
+    const { current } = this.browser;
+    if (current && !this.viewer.isOpen && !this.compare.isOpen) this.openPhoto(current.id, !this.options.viewerInHostWindow);
+  }
+
+  /** Back to the browser, and into the window. */
+  closeViews(): void {
     this.viewer.close();
     this.compare.close();
   }
@@ -171,13 +187,14 @@ export class AppModel extends Observable {
     const at = pictures.findIndex((p) => p.id === ids[0]);
     const chosen = ids.length === 1 && at >= 0 ? pictures.slice(at, at + 2) : pictures.filter((p) => ids.includes(p.id));
     if (folder === null || chosen.length < 2) return;
+    if (!this.viewer.isOpen) this.staysInWindow = null;
     this.viewer.close(true);
     this.compare.open(chosen.slice(0, 4), pictures);
   }
 
   /** There is a display to fill, and the host leaves it to the viewer. */
   get canFillScreen(): boolean {
-    return this.hosts.shell !== undefined && !this.options.viewerInHostWindow;
+    return this.hosts.shell !== undefined && !(this.staysInWindow ?? this.options.viewerInHostWindow);
   }
 
   /** What opens over the browser fills the display, where it may, or goes back into the window. */

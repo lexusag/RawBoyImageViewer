@@ -19,7 +19,7 @@ export function Toolbar({ width }: { width: number }) {
   const isFavourite = folder !== null && browser.isFavourite(folder);
   const title = (
     <div className="rbv-column rbv-fill">
-      <div className="rbv-title rbv-ellipsis">{folder === null ? 'RawBoy Viewer' : app.hosts.files.paths.name(folder)}</div>
+      <div className="rbv-title rbv-ellipsis">{folder === null ? 'Photos' : app.hosts.files.paths.name(folder)}</div>
       <div className="rbv-label" style={{ display: 'flex' }}>
         {folder !== null && <span className="rbv-ellipsis" title={folder}>{folder}</span>}
         <span style={{ flex: 'none', whiteSpace: 'pre' }}>{folder !== null && ' · '}{summary(browser)}</span>

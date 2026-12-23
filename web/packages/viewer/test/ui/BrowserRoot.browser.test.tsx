@@ -253,7 +253,7 @@ test.each<[string, KeyboardEventInit]>([['F1', {}], ['Slash', { ctrlKey: true }]
   await key(code, init);
   const dialog = page.querySelector('dialog')!;
   expect(dialog.textContent).toContain('Undo the last rating');
-  expect(dialog.textContent).not.toContain('RawBoy Desktop');
+  expect(dialog.textContent).not.toContain('RawBoy Pro');
   await act(async () => [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Close')!.click());
   expect(page.querySelector('dialog')).toBeNull();
 });

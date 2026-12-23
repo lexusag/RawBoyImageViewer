@@ -40,6 +40,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             pictures::decode_picture,
             pictures::cached_thumbnail,
             pictures::make_thumbnail,
+            pictures::keep_thumbnail,
             pictures::thumbnail_cache_size,
             pictures::limit_thumbnail_cache,
             pictures::clear_thumbnail_cache,

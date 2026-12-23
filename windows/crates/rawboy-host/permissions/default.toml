@@ -19,6 +19,7 @@ permissions = [
     "allow-decode-picture",
     "allow-cached-thumbnail",
     "allow-make-thumbnail",
+    "allow-keep-thumbnail",
     "allow-thumbnail-cache-size",
     "allow-limit-thumbnail-cache",
     "allow-clear-thumbnail-cache",
