@@ -1,17 +1,24 @@
 import type { ImageKind, LoadedImage } from '../../imaging/index.ts';
-import { CropRect, PrefetchPlan, type PhotoFileType, type Size2D, type ViewerCommand } from '../../kit/index.ts';
+import { CropRect, Orientation, PrefetchPlan, type PhotoFileType, type Size2D, type ViewerCommand } from '../../kit/index.ts';
 import type { AppModel } from '../AppModel.ts';
 import type { BrowsePhoto } from '../browser/FolderScanner.ts';
 import { Observable } from '../Observable.ts';
 import { ratingText } from '../culling/describe.ts';
 import { Keys, setting } from '../settings.ts';
-import { EdgePanels } from './EdgePanels.ts';
+import { CropTool } from './CropTool.ts';
+import { EdgePanels, insets } from './EdgePanels.ts';
+import type { Flash } from './FlashPill.tsx';
+import type { StageTarget } from './PhotoStage.ts';
 import { PhotoZoom, ZOOM_STEP } from './PhotoZoom.ts';
+import { Slideshow } from './Slideshow.ts';
 
 /** While a key is held, photos fly past: only the one it stops on is decoded. */
 const SETTLE_MS = 40;
 /** Loading shows after this long: most photos are there before. */
 const SPINNER_MS = 150;
+/** Around a photo that is cropped, so that its corners can be grabbed; below it is the tool's bar. */
+const CROP_MARGIN = 28;
+const CROP_BAR = 80;
 
 /** The picture on screen. */
 export interface ShownPhoto {
@@ -23,19 +30,13 @@ export interface ShownPhoto {
   readonly orientation: number | undefined;
 }
 
-/** A note over the photo; [id] is another one for each, so that the same words can come again. */
-export interface Flash {
-  readonly id: number;
-  readonly text: string;
-}
-
 /** The viewer: the photos it steps through, the one on screen, loading and prefetching, and what every command does. */
-export class ViewerSession extends Observable {
+export class ViewerSession extends Observable implements StageTarget {
   readonly zoom = new PhotoZoom();
   readonly panels: EdgePanels;
+  readonly slideshow: Slideshow;
+  readonly navigates = true;
   isOpen = false;
-  /** Over the whole display, rather than in the window. */
-  fillsScreen = false;
   photos: readonly BrowsePhoto[] = [];
   index = 0;
   /** Stays on screen until the next photo is there. */
@@ -48,6 +49,8 @@ export class ViewerSession extends Observable {
   /** Why there is no picture. */
   error: string | null = null;
   flash: Flash = { id: 0, text: '' };
+  /** While the photo is cropped: it shows whole, and turned as in the tool. */
+  cropTool: CropTool | null = null;
   /** The photo to go back to in the browser. */
   onClose?: (id: string | null) => void;
 
@@ -55,33 +58,60 @@ export class ViewerSession extends Observable {
   /** Raised for every photo: what was loaded for an earlier one is dropped. */
   private generation = 0;
   private askedForFull = false;
-  private readonly stopWatchingDisplays: () => void;
+  /** How the photo is to show while it is cropped; undefined: as its file says. */
+  private toolsOrientation: number | undefined;
 
   constructor(private readonly app: AppModel) {
     super();
     this.panels = new EdgePanels(app.hosts.settings);
+    this.panels.subscribe(() => this.changed());
+    this.slideshow = new Slideshow(app.hosts.settings, {
+      count: () => this.photos.length,
+      index: () => this.index,
+      isLoading: () => this.error === null && this.shown?.photo.id !== this.current?.id,
+      show: (index) => this.go(index, false),
+      ended: () => {
+        this.slideshow.stop();
+        this.say('End of the slideshow');
+      },
+      changed: () => this.changed(),
+    });
     let wasFit = true;
     this.zoom.onChange = () => {
       this.loadFullIfNeeded();
-      if (wasFit !== this.zoom.isFit) this.changed();
+      // The crop is drawn over the photo's place.
+      if (wasFit !== this.zoom.isFit || this.cropTool) this.changed();
       wasFit = this.zoom.isFit;
     };
     this.zoom.onLabel = (label) => this.say(label);
-    this.stopWatchingDisplays = app.hosts.shell?.windows.onDisplaysChanged(() => this.isOpen && this.fitToDisplay()) ?? (() => {});
   }
 
   dispose(): void {
     this.close();
-    this.stopWatchingDisplays();
   }
 
   get current(): BrowsePhoto | null {
     return this.photos[this.index] ?? null;
   }
 
-  /** There is a display to fill, and the host leaves it to the viewer. */
-  get canFillScreen(): boolean {
-    return this.app.hosts.shell !== undefined && !this.app.options.viewerInHostWindow;
+  // What `PhotoStage` draws.
+
+  get preview(): LoadedImage | null {
+    return this.shown?.preview ?? null;
+  }
+
+  get fades(): boolean {
+    return this.slideshow.isRunning;
+  }
+
+  get margins(): StageTarget['margins'] {
+    const beside = insets(this.panels.reserved);
+    if (!this.cropTool) return { ...beside, bottom: 0 };
+    return { left: beside.left + CROP_MARGIN, right: beside.right + CROP_MARGIN, top: beside.top + CROP_MARGIN, bottom: CROP_BAR };
+  }
+
+  tapped(): void {
+    if (!this.panels.close()) this.panels.toggleChrome();
   }
 
   /** Raws can be developed here, instead of showing the camera's JPEG. */
@@ -109,21 +139,25 @@ export class ViewerSession extends Observable {
     this.photos = pictures;
     this.index = at;
     this.forward = true;
-    this.fitToDisplay();
+    this.endCrop();
     if (!this.isOpen) {
       this.isOpen = true;
-      if (this.canFillScreen) this.setFillsScreen(true);
+      this.app.setFillsScreen(true);
     }
+    this.slideshow.restart();
     this.showCurrent();
   }
 
-  close(): void {
+  /** [keepsScreen]: something else fills it next. */
+  close(keepsScreen = false): void {
     if (!this.isOpen) return;
     const id = this.current?.id ?? null;
     this.isOpen = false;
     this.generation++;
     this.panels.rest();
-    if (this.fillsScreen) this.setFillsScreen(false);
+    this.slideshow.stop();
+    this.cropTool = null;
+    if (!keepsScreen) this.app.setFillsScreen(false);
     this.show(null);
     this.photos = [];
     this.isLoading = false;
@@ -145,9 +179,12 @@ export class ViewerSession extends Observable {
     const rest = new Set(pictures.map((p) => p.id));
     // The next one that is still there, else the last before it.
     const kept = [...this.photos.slice(this.index), ...this.photos.slice(0, this.index).reverse()].find((p) => rest.has(p.id));
+    const isSameShow = pictures.length === this.photos.length && pictures.every((p, i) => p.id === this.photos[i].id);
     this.photos = pictures;
     this.index = Math.max(0, pictures.findIndex((p) => p.id === kept?.id));
+    if (!isSameShow) this.slideshow.restart();
     const now = this.current;
+    if (now?.id !== current?.id) this.endCrop();
     if (now?.id !== current?.id || now?.modified !== current?.modified || now?.size !== current?.size) this.showCurrent();
     else this.changed();
   }
@@ -155,7 +192,8 @@ export class ViewerSession extends Observable {
   /** Sidecars were read: the photo may be turned or cropped another way. */
   sidecarsChanged(): void {
     const { shown, current } = this;
-    if (!this.isOpen || !shown || shown.photo.id !== current?.id) return;
+    // The crop tool has its own say until it is done.
+    if (!this.isOpen || this.cropTool || !shown || shown.photo.id !== current?.id) return;
     const { culling } = this.app;
     const crop = culling.crop(current.id) ?? CropRect.full;
     if (shown.orientation !== culling.orientation(current.id)) this.showCurrent();
@@ -175,18 +213,19 @@ export class ViewerSession extends Observable {
   handle(command: ViewerCommand): void {
     if (!this.isOpen) return;
     const { culling } = this.app;
+    if (this.cropTool) return this.handleCropping(command, this.cropTool);
     switch (command.kind) {
-      case 'next': return this.go(this.index + 1);
-      case 'previous': return this.go(this.index - 1);
+      case 'next': return this.slideshow.isRunning ? this.slideshow.move(1) : this.go(this.index + 1);
+      case 'previous': return this.slideshow.isRunning ? this.slideshow.move(-1) : this.go(this.index - 1);
       case 'first': return this.go(0);
       case 'last': return this.go(this.photos.length - 1);
       case 'go': return this.go(command.to);
       case 'toggleZoom': return this.zoom.toggle();
       case 'zoomIn': return this.zoom.by(ZOOM_STEP);
       case 'zoomOut': return this.zoom.by(1 / ZOOM_STEP);
-      case 'dismiss': return this.panels.close() ? undefined : this.close();
+      case 'dismiss': return this.panels.close() ? undefined : this.slideshow.isRunning ? this.toggleSlideshow() : this.close();
       case 'close': return this.close();
-      case 'toggleFullScreen': return this.canFillScreen ? this.setFillsScreen(!this.fillsScreen) : undefined;
+      case 'toggleFullScreen': return this.app.setFillsScreen(!this.app.fillsScreen);
       case 'togglePanel': return this.panels.toggle(command.edge);
       case 'togglePin': return this.panels.togglePin(command.edge);
       case 'toggleChrome': return this.panels.toggleChrome();
@@ -206,7 +245,10 @@ export class ViewerSession extends Observable {
       case 'rotate': return this.current ? void culling.rotate([this.current.id], command.clockwise) : undefined;
       case 'undo': return void this.undo();
       case 'moveToTrash': return void this.recycle();
-      // The rest comes with cropping and the file actions (W4.9, W4.10).
+      case 'toggleSlideshow': return this.toggleSlideshow();
+      case 'compare': return this.current ? this.app.openCompare([this.current.id]) : undefined;
+      case 'crop': return void this.startCrop();
+      // The rest comes with the file actions (W4.10).
     }
   }
 
@@ -214,6 +256,89 @@ export class ViewerSession extends Observable {
   goTo(id: string): void {
     const at = this.photos.findIndex((p) => p.id === id);
     if (at >= 0) this.go(at);
+  }
+
+  /** What still works while the photo is cropped. */
+  private handleCropping(command: ViewerCommand, tool: CropTool): void {
+    switch (command.kind) {
+      case 'rotate': return tool.turn(command.clockwise);
+      case 'dismiss': return this.cancelCrop();
+      case 'toggleFullScreen': return this.app.setFillsScreen(!this.app.fillsScreen);
+    }
+  }
+
+  /** The turned photo of the crop tool is on screen. */
+  get showsToolsTurn(): boolean {
+    return this.shown !== null && this.shown.orientation === this.toolsOrientation;
+  }
+
+  private async startCrop(): Promise<void> {
+    const { shown, current, generation, app: { culling } } = this;
+    if (!shown || !current || shown.photo.id !== current.id) return;
+    if (culling.isStraightened(current.id)) return this.say('Straightened in RawBoy: crop it there');
+    let orientation = await culling.orientationShown(current.id);
+    if (generation !== this.generation || this.cropTool || !this.isOpen) return;
+    if (orientation === null) return this.say(`${current.id} couldn’t be read to crop it`);
+    this.slideshow.stop();
+    this.panels.close();
+    this.toolsOrientation = shown.orientation;
+    const crop = culling.crop(current.id) ?? CropRect.full;
+    this.cropTool = new CropTool(crop, shown.preview.fullSize);
+    this.cropTool.onTurn = (clockwise) => {
+      const turn = clockwise ? Orientation.clockwise : Orientation.anticlockwise;
+      orientation = Orientation.exif(Orientation.compose(Orientation.fromExif(orientation!), turn));
+      this.toolsOrientation = orientation;
+      this.showCurrent();
+    };
+    this.shown = { ...shown, crop: CropRect.full };
+    this.zoom.setPhoto((this.full ?? shown.preview).fullSize, CropRect.full);
+    this.changed();
+  }
+
+  /** Keeps the crop, and the turn made with it. */
+  async finishCrop(): Promise<void> {
+    const { cropTool: tool, current, app: { culling } } = this;
+    if (!tool || !current) return;
+    const { message } = culling;
+    // Meanwhile the photo stays as the tool shows it.
+    await culling.setCrop(current.id, tool.crop, this.toolsOrientation);
+    if (this.cropTool !== tool) return;
+    this.cancelCrop();
+    if (culling.message !== null && culling.message !== message) this.say(culling.message);
+    else this.say(CropRect.isFull(tool.crop) ? 'Not cropped' : 'Cropped (RawBoy reads it too)');
+  }
+
+  /** Enter keeps the crop. */
+  enter(): boolean {
+    if (!this.cropTool) return false;
+    void this.finishCrop();
+    return true;
+  }
+
+  /** Drops the crop and the turns made in the tool. */
+  cancelCrop(): void {
+    this.endCrop();
+    this.sidecarsChanged();
+    // A turn was still loading.
+    if (this.shown?.photo.id !== this.current?.id) this.showCurrent();
+  }
+
+  private endCrop(): void {
+    this.cropTool = null;
+    this.changed();
+  }
+
+  /** Starts a slideshow with the photo on screen, or stops it. */
+  toggleSlideshow(): void {
+    if (this.slideshow.isRunning) {
+      this.slideshow.stop();
+      return this.say('Slideshow stopped');
+    }
+    if (this.photos.length < 2) return;
+    this.panels.close();
+    this.zoom.toFit();
+    this.slideshow.start();
+    this.say('Slideshow · S or Esc to stop');
   }
 
   /** Rates the photo on screen, says so, and goes on to the next one when that is wanted. */
@@ -224,7 +349,7 @@ export class ViewerSession extends Observable {
     if (!this.isOpen) return;
     this.say(ratingText(app.culling.rating(current.id)) || 'Not rated');
     // A rating filter may have taken it out already, and shown the next one.
-    if (setting(app.hosts.settings, Keys.autoAdvance, true) && this.current?.id === current.id) this.go(this.index + 1);
+    if (setting(app.hosts.settings, Keys.autoAdvance, true) && this.current?.id === current.id) this.handle({ kind: 'next' });
   }
 
   private async undo(): Promise<void> {
@@ -236,14 +361,17 @@ export class ViewerSession extends Observable {
 
   private async recycle(): Promise<void> {
     const { current, app } = this;
+    this.slideshow.stop();
+    this.changed();
     if (current && (await app.recycle([current.id])) && this.isOpen && app.culling.message) this.say(app.culling.message);
   }
 
-  private go(to: number): void {
+  private go(to: number, isByHand = true): void {
     const index = Math.min(Math.max(to, 0), this.photos.length - 1);
     if (index === this.index) return;
     this.forward = index > this.index;
     this.index = index;
+    if (isByHand) this.slideshow.jumped(index);
     this.showCurrent();
   }
 
@@ -255,22 +383,8 @@ export class ViewerSession extends Observable {
     this.showCurrent();
   }
 
-  private setFillsScreen(on: boolean): void {
-    this.fillsScreen = on;
-    this.changed();
-    const { windows } = this.app.hosts.shell!;
-    // Refused: the viewer still has the whole window.
-    void (on ? windows.enterFullScreen() : windows.leaveFullScreen()).catch(() => {});
-  }
-
-  /** Previews are as large as the display, so that a photo is sharp at fit whichever way it is turned. */
-  private fitToDisplay(): void {
-    // Tests of the logic have no display.
-    if (typeof screen === 'undefined') return;
-    this.app.images.setPreviewPixels(Math.round(Math.max(screen.width, screen.height) * devicePixelRatio));
-  }
-
-  private kind({ type }: { type: PhotoFileType }, full: boolean): ImageKind {
+  /** Which picture of a photo to ask the store for: every pixel of it, or one for the display. */
+  kind({ type }: { type: PhotoFileType }, full: boolean): ImageKind {
     if (type === 'raw' && this.realPreview) return full ? 'developedFull' : 'developed';
     return full ? 'full' : 'preview';
   }
@@ -285,9 +399,13 @@ export class ViewerSession extends Observable {
     void this.load(photo, generation).finally(() => generation === this.generation && this.prefetch(photo));
   }
 
+  private orientation({ id }: BrowsePhoto): number | undefined {
+    return this.cropTool ? this.toolsOrientation : this.app.culling.orientation(id);
+  }
+
   private async load(photo: BrowsePhoto, generation: number): Promise<void> {
     const { images, culling } = this.app;
-    const orientation = culling.orientation(photo.id);
+    const orientation = this.orientation(photo);
     const kind = this.kind(photo, false);
     let preview = images.cached(photo.path, kind, orientation);
     if (!preview) {
@@ -306,9 +424,10 @@ export class ViewerSession extends Observable {
       }
       if (generation !== this.generation) return preview.release();
     }
-    this.show({ photo, preview, orientation, crop: culling.crop(photo.id) ?? CropRect.full });
+    this.show({ photo, preview, orientation, crop: (!this.cropTool && culling.crop(photo.id)) || CropRect.full });
+    this.slideshow.arrived();
     // Its sidecar was read, or it was turned, while it loaded.
-    if (culling.orientation(photo.id) !== orientation) this.showCurrent();
+    if (this.orientation(photo) !== orientation) this.showCurrent();
   }
 
   /** Puts [next] on screen, or nothing, and frees what was there. */
@@ -325,17 +444,16 @@ export class ViewerSession extends Observable {
   /** Neighbours that are on this computer; from the cloud only the very next ones. */
   private prefetch(photo: BrowsePhoto): void {
     const { photos, index, forward, app } = this;
-    const order = PrefetchPlan.order({ current: index, count: photos.length, forward });
-    const items = order.filter((i) => Math.abs(i - index) === 1 || !photos[i].onlineOnly).map((i) => photos[i]);
+    const slide = this.slideshow.next;
+    const order = slide !== undefined ? [slide] : PrefetchPlan.order({ current: index, count: photos.length, forward });
+    const items = order.filter((i) => i === slide || Math.abs(i - index) === 1 || !photos[i].onlineOnly).map((i) => photos[i]);
     void app.images.prefetch(items.map(({ id, path }) => ({ path, orientation: app.culling.orientation(id) })), this.kind(photo, false));
   }
 
   /** Zoomed in further than the preview has detail for. */
   private loadFullIfNeeded(): void {
     const { shown, zoom } = this;
-    if (!shown || this.askedForFull || shown.preview.isFullResolution) return;
-    const { width, height, fullSize } = shown.preview;
-    if (zoom.devicePixels > (Math.max(width, height) / Math.max(fullSize.width, fullSize.height)) * 1.01) void this.loadFull(shown);
+    if (shown && !this.askedForFull && needsFull(shown.preview, zoom)) void this.loadFull(shown);
   }
 
   private async loadFull({ photo, orientation, crop }: ShownPhoto): Promise<void> {
@@ -357,4 +475,9 @@ export class ViewerSession extends Observable {
   }
 }
 
-const isPicture = ({ type }: BrowsePhoto) => type !== 'video';
+/** Whether [zoom] is in further than [preview] has detail for. */
+export function needsFull({ isFullResolution, width, height, fullSize }: LoadedImage, zoom: PhotoZoom): boolean {
+  return !isFullResolution && zoom.devicePixels > (Math.max(width, height) / Math.max(fullSize.width, fullSize.height)) * 1.01;
+}
+
+export const isPicture = ({ type }: BrowsePhoto) => type !== 'video';

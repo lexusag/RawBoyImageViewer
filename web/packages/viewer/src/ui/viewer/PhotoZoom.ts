@@ -1,4 +1,4 @@
-import { CropRect, Point2D, Rect2D, ZoomMath, type SharedZoom, type Size2D, type ZoomState } from '../../kit/index.ts';
+import { CropRect, Point2D, Rect2D, ZoomMath, SharedZoom, type Size2D, type ZoomState } from '../../kit/index.ts';
 
 /** One wheel step, and one press of + or −. */
 export const ZOOM_STEP = 1.25;
@@ -9,6 +9,8 @@ export class PhotoZoom {
   onChange?: () => void;
   /** The person changed the zoom: "Fit" or "100%", to show for a moment. */
   onLabel?: (label: string) => void;
+  /** The person zoomed or moved the photo; not told of [apply]. */
+  onMoved?: () => void;
 
   private photo: { size: Size2D; crop: CropRect } | null = null;
   private zone: Rect2D = { x: 0, y: 0, width: 0, height: 0 };
@@ -47,6 +49,12 @@ export class PhotoZoom {
     // Whole pixels, or the picture made for the fit size would be blurred again.
     const [w, h] = [Math.max(1, Math.round(width * scale * d)), Math.max(1, Math.round(height * scale * d))];
     return { x: Math.round(centreX * d - w / 2), y: Math.round(centreY * d - h / 2), width: w, height: h };
+  }
+
+  /** The same in CSS pixels. */
+  get place(): Rect2D | null {
+    const { frame, density } = this;
+    return frame && { x: frame.x / density, y: frame.y / density, width: frame.width / density, height: frame.height / density };
   }
 
   /**
@@ -104,8 +112,17 @@ export class PhotoZoom {
     return new ZoomMath(shown, zone, this.density);
   }
 
-  private get shared(): SharedZoom | null {
-    return this.math?.shared(this.zoom) ?? null;
+  /** The zoom as other photos can take it over: over fit, and at which part of the photo. */
+  get shared(): SharedZoom {
+    return this.math && !this.fitted ? this.math.shared(this.zoom) : SharedZoom.fit;
+  }
+
+  /** Takes over another photo's zoom. */
+  apply(shared: SharedZoom): void {
+    const { math } = this;
+    if (!math) return;
+    this.set(math.state(shared));
+    this.onChange?.();
   }
 
   private anchor(at?: Point2D): Point2D {
@@ -124,5 +141,6 @@ export class PhotoZoom {
     this.set(to(math));
     if (say) this.onLabel?.(this.fitted ? 'Fit' : `${Math.round(this.devicePixels * 100)}%`);
     this.onChange?.();
+    this.onMoved?.();
   }
 }

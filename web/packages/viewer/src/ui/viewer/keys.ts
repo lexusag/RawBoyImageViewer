@@ -1,5 +1,4 @@
 import type { ViewerCommand } from '../../kit/index.ts';
-import type { ViewerSession } from './ViewerSession.ts';
 
 const COMMANDS: Record<string, ViewerCommand> = {
   ArrowRight: { kind: 'next' }, ArrowDown: { kind: 'next' }, Space: { kind: 'next' }, PageDown: { kind: 'next' },
@@ -20,16 +19,25 @@ const COMMANDS: Record<string, ViewerCommand> = {
 
 const WITH_CTRL: Record<string, ViewerCommand> = { KeyZ: { kind: 'undo' }, Backspace: { kind: 'moveToTrash' } };
 
+/** Who hears of the keys. */
+export interface KeyTarget {
+  handle(command: ViewerCommand): void;
+  /** Enter means something else now; true when it did that. */
+  enter?(): boolean;
+}
+
 /** What goes on while its key is held; the rest happens once, or holding Esc would go on in the browser. */
 const REPEATS = new Set<ViewerCommand['kind']>(['next', 'previous', 'zoomIn', 'zoomOut']);
 
 /**
- * Does what a key does in the viewer, by its place on the keyboard, so other layouts work; false when it isn't one of the
+ * Does what a key does in the viewer or in Compare, by its place on the keyboard, so other layouts work; false when it isn't one of the
  * viewer's.
  */
-export function viewerKey(viewer: ViewerSession, { code, ctrlKey, metaKey, altKey, repeat }: KeyboardEvent): boolean {
+export function viewerKey(viewer: KeyTarget, { code, ctrlKey, metaKey, altKey, repeat }: KeyboardEvent): boolean {
   const command = altKey ? undefined : (ctrlKey || metaKey ? WITH_CTRL : COMMANDS)[code];
   if (!command) return false;
+  const isEnter = code === 'Enter' || code === 'NumpadEnter';
+  if (isEnter && viewer.enter?.()) return true;
   if (!repeat || REPEATS.has(command.kind)) viewer.handle(command);
   return true;
 }

@@ -151,7 +151,7 @@ test('inside a host’s window it leaves the display alone', async () => {
   app.openPhoto('a.jpg');
   app.viewer.handle({ kind: 'toggleFullScreen' });
   await shows('a.jpg');
-  expect([screen, app.viewer.canFillScreen]).toEqual([[], false]);
+  expect([screen, app.canFillScreen]).toEqual([[], false]);
 });
 
 test('rating says so and goes on, unless told to stay; undo goes back to the photo', async () => {
@@ -203,4 +203,48 @@ test('Delete asks, moves the photo to the Recycle Bin and shows the next one', a
   app.viewer.handle({ kind: 'undo' });
   await vi.waitFor(() => expect(app.viewer.photos.map((p) => p.id)).toContain('b.jpg'));
   expect(app.viewer.flash.text).toBe('Move to the Recycle Bin undone');
+});
+
+const CROP = { left: 0.25, top: 0.25, right: 0.75, bottom: 0.75 };
+const readable = () => vi.spyOn(app.culling, 'orientationShown').mockImplementation(async (id) => app.culling.orientation(id) ?? 1);
+
+test('the crop tool shows the whole photo; Enter keeps the crop and its turn, Esc drops them', async () => {
+  readable();
+  app.openPhoto('a.jpg');
+  await shows('a.jpg');
+  const { viewer } = app;
+  viewer.handle({ kind: 'crop' });
+  await vi.waitFor(() => expect(viewer.cropTool).not.toBeNull());
+  viewer.handle({ kind: 'next' });
+  viewer.handle({ kind: 'setStars', stars: 2 });
+  expect([viewer.current!.id, app.culling.rating('a.jpg').stars]).toEqual(['a.jpg', 0]);
+  viewer.handle({ kind: 'rotate', clockwise: true });
+  await vi.waitFor(() => expect([viewer.shown!.orientation, viewer.showsToolsTurn]).toEqual([6, true]));
+  viewer.handle({ kind: 'dismiss' });
+  await vi.waitFor(() => expect(viewer.shown!.orientation).toBeUndefined());
+  expect([viewer.isOpen, viewer.cropTool, app.culling.canUndo]).toEqual([true, null, false]);
+
+  viewer.handle({ kind: 'crop' });
+  await vi.waitFor(() => expect(viewer.cropTool).not.toBeNull());
+  viewer.cropTool!.crop = CROP;
+  viewer.cropTool!.turn(true);
+  expect(viewer.enter()).toBe(true);
+  await vi.waitFor(() => expect(viewer.cropTool).toBeNull());
+  await vi.waitFor(() => expect(viewer.shown).toMatchObject({ orientation: 6, crop: CROP }));
+  expect(viewer.flash.text).toBe('Cropped (RawBoy reads it too)');
+  expect(viewer.enter()).toBe(false);
+});
+
+test('a slideshow goes on from the photo; Esc stops it before it closes the viewer', async () => {
+  app.hosts.settings.set('viewer.slideshowSeconds', 1);
+  app.openSlideshow('f.jpg');
+  await shows('f.jpg');
+  const { viewer } = app;
+  expect([viewer.slideshow.isRunning, viewer.fades]).toEqual([true, true]);
+  await vi.waitFor(() => expect(viewer.shown?.photo.id).toBe('g.jpg'), { timeout: 3000 });
+  await vi.waitFor(() => expect(viewer.flash.text).toBe('End of the slideshow'), { timeout: 3000 });
+  viewer.handle({ kind: 'first' });
+  viewer.handle({ kind: 'toggleSlideshow' });
+  viewer.handle({ kind: 'dismiss' });
+  expect([viewer.isOpen, viewer.slideshow.isRunning, viewer.flash.text]).toEqual([true, false, 'Slideshow stopped']);
 });

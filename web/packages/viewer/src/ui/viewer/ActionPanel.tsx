@@ -7,9 +7,9 @@ import { Keys, useSetting } from '../settings.ts';
 import { Icon, type IconName } from '../theme/Icon.tsx';
 import { PanelHead } from './PanelHead.tsx';
 
-/** Left edge: what can be done with the photo, each with its key. Cropping, comparing and more for the files join with W4.9 and W4.10. */
+/** Left edge: what can be done with the photo, each with its key. */
 export function ActionPanel() {
-  const { app } = useApp();
+  const app = useObserved(useApp().app);
   const viewer = useObserved(app.viewer);
   const culling = useObserved(app.culling);
   const [autoAdvance, setAutoAdvance] = useSetting<boolean>(app.hosts.settings, Keys.autoAdvance, true);
@@ -29,9 +29,9 @@ export function ActionPanel() {
         </Section>
         <Section title="View">
           <Action icon={isFit ? 'zoomIn' : 'shrink'} title={isFit ? 'Zoom to 1:1' : 'Fit to screen'} shortcut="Z" command={{ kind: 'toggleZoom' }} />
-          {viewer.canFillScreen && (
+          {app.canFillScreen && (
             <Action
-              icon={viewer.fillsScreen ? 'window' : 'fill'} title={viewer.fillsScreen ? 'Show in a window' : 'Fill the screen'} shortcut="F"
+              icon={app.fillsScreen ? 'window' : 'fill'} title={app.fillsScreen ? 'Show in a window' : 'Fill the screen'} shortcut="F"
               command={{ kind: 'toggleFullScreen' }}
             />
           )}
@@ -41,6 +41,8 @@ export function ActionPanel() {
               icon={viewer.realPreview ? 'check' : 'checkOff'} title="Develop raws (real preview)" shortcut="R" command={{ kind: 'toggleRealPreview' }}
             />
           )}
+          <Action icon="play" title="Slideshow" shortcut="S" command={{ kind: 'toggleSlideshow' }} />
+          <Action icon="compare" title="Compare with the next" command={{ kind: 'compare' }} />
           <Action icon="eyeOff" title="Hide panels" shortcut="Tab" command={{ kind: 'toggleChrome' }} />
         </Section>
         <Section title="Go to">
@@ -48,6 +50,7 @@ export function ActionPanel() {
           <Action icon="last" title="Last photo" shortcut="End" command={{ kind: 'last' }} />
         </Section>
         <Section title="Transform">
+          <Action icon="crop" title="Crop" shortcut="C" command={{ kind: 'crop' }} />
           <Action icon="rotateLeft" title="Rotate left" shortcut="[" command={{ kind: 'rotate', clockwise: false }} />
           <Action icon="rotateRight" title="Rotate right" shortcut="]" command={{ kind: 'rotate', clockwise: true }} />
         </Section>

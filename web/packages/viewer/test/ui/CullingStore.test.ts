@@ -328,3 +328,39 @@ test('follows other apps’ ratings, and isn’t stirred by its own', async () =
     vi.useRealTimers();
   }
 });
+
+// Cropping
+
+const CROP: CropRect = { left: 0.1, top: 0.2, right: 0.6, bottom: 0.7 };
+
+test('a crop goes into RawBoy’s edits with the photo’s turn, and one undo takes both back', async () => {
+  await open({ 'a.jpg': photo(6) });
+  expect(await culling.orientationShown('a.jpg')).toBe(6);
+  await culling.setCrop('a.jpg', CROP, 3);
+  expect([culling.crop('a.jpg'), culling.orientation('a.jpg')]).toEqual([CROP, 3]);
+  await culling.finishWrites();
+  expect((await geometry('a.xmp')).crop).toEqual(CROP);
+  expect(await culling.undo()).toBe('a.jpg');
+  expect([culling.crop('a.jpg'), culling.orientation('a.jpg')]).toEqual([undefined, undefined]);
+  expect(await culling.undo()).toBeNull();
+});
+
+test('the crop that was there already isn’t a change', async () => {
+  await open({ 'a.jpg': photo() });
+  await culling.setCrop('a.jpg', { left: 0, top: 0, right: 1, bottom: 1 }, 1);
+  expect(culling.canUndo).toBe(false);
+  await culling.setCrop('a.jpg', CROP);
+  await culling.setCrop('a.jpg', CROP);
+  await culling.undo();
+  expect(culling.canUndo).toBe(false);
+});
+
+test('a photo whose orientation can’t be read isn’t cropped', async () => {
+  await open({ 'a.jpg': photo() });
+  files.setOnlineOnly(path('a.jpg'));
+  await app.browser.reload();
+  vi.spyOn(files, 'readRange').mockRejectedValue(new HostError('io', 'offline'));
+  vi.spyOn(files, 'readFile').mockRejectedValue(new HostError('io', 'offline'));
+  await culling.setCrop('a.jpg', CROP);
+  expect([culling.crop('a.jpg'), culling.message]).toEqual([undefined, 'a.jpg couldn’t be read to crop it']);
+});

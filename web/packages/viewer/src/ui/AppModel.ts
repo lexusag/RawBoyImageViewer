@@ -3,11 +3,12 @@ import { ImageStore, ThumbnailStore, type PictureHost, type RawDeveloper } from 
 import { PhotoFileType, SelectionSummary } from '../kit/index.ts';
 import { BrowserModel } from './browser/BrowserModel.ts';
 import { BIN_FOLDER } from './browser/FolderScanner.ts';
+import { CompareSession } from './compare/CompareSession.ts';
 import { CullingStore } from './culling/CullingStore.ts';
 import type { RefusedPhoto } from './culling/FileMoves.ts';
 import { Observable } from './Observable.ts';
 import { cacheLimitMB, Keys, setting } from './settings.ts';
-import { ViewerSession } from './viewer/ViewerSession.ts';
+import { isPicture, ViewerSession } from './viewer/ViewerSession.ts';
 import { defaultOptions, type ViewerOptions } from './ViewerOptions.ts';
 
 /** What the screens need from the app they are in. */
@@ -40,7 +41,10 @@ export class AppModel extends Observable {
   readonly thumbnails: ThumbnailStore;
   readonly images: ImageStore;
   readonly viewer: ViewerSession;
+  readonly compare: CompareSession;
   options: ViewerOptions;
+  /** The viewer or Compare is over the whole display, rather than in the window. */
+  fillsScreen = false;
   /** What the screen has to ask now. */
   question: RecycleQuestion | null = null;
   /** The folders found to have no Recycle Bin. */
@@ -58,16 +62,18 @@ export class AppModel extends Observable {
     this.thumbnails = new ThumbnailStore(hosts);
     this.images = new ImageStore(hosts);
     this.viewer = new ViewerSession(this);
+    this.compare = new CompareSession(this);
     this.culling.onFacts = () => {
       this.browser.ratingsChanged();
       this.viewer.sidecarsChanged();
+      this.compare.sidecarsChanged();
     };
     this.culling.onFilesMoved = async () => {
       await this.browser.reload();
       this.browser.refreshTree();
     };
     this.browser.onPhotos = () => this.photosChanged();
-    this.viewer.onClose = (id) => {
+    this.viewer.onClose = this.compare.onClose = (id) => {
       if (this.browser.visible.some((photo) => photo.id === id)) this.browser.select(id!);
     };
     this.browser.onLoad = (folder) => void this.watch(folder);
@@ -75,6 +81,7 @@ export class AppModel extends Observable {
     applyLimit();
     this.stops = [
       settings.onChange((key) => key === Keys.cacheLimitMB && applyLimit()),
+      hosts.shell?.windows.onDisplaysChanged(() => this.fillsScreen && this.fitToDisplay()) ?? (() => {}),
       hosts.shell?.confirmQuit(() => this.saveBeforeQuit()) ?? (() => {}),
     ];
   }
@@ -85,6 +92,7 @@ export class AppModel extends Observable {
     this.culling.flushWrites();
     this.question?.answer(null);
     this.viewer.dispose();
+    this.compare.close();
     this.unwatch?.();
     this.unwatch = null;
     this.watched = null;
@@ -101,12 +109,12 @@ export class AppModel extends Observable {
     await this.browser.load(folder, { select: files.paths.name(path) });
     const { current } = this.browser;
     if (current && this.browser.selection.has(current.id)) this.openPhoto(current.id);
-    else this.viewer.close();
+    else this.closeViews();
   }
 
   /** Shows [folder] in the browser, closing the viewer. */
   browse(folder: string): Promise<void> {
-    this.viewer.close();
+    this.closeViews();
     return this.browser.load(folder);
   }
 
@@ -115,6 +123,51 @@ export class AppModel extends Observable {
     this.browser.select(id);
     // The viewer shows pictures only.
     if (this.browser.current?.type !== 'video') this.viewer.open(this.browser.visible, id);
+  }
+
+  /** A slideshow of the browser's photos, from [id] on. */
+  openSlideshow(id: string): void {
+    this.openPhoto(id);
+    if (this.viewer.isOpen && !this.viewer.slideshow.isRunning) this.viewer.toggleSlideshow();
+  }
+
+  private closeViews(): void {
+    this.viewer.close();
+    this.compare.close();
+  }
+
+  /** Up to four photos side by side; one alone with the next. */
+  openCompare(ids: readonly string[]): void {
+    const { visible, folder } = this.browser;
+    const pictures = visible.filter(isPicture);
+    const at = pictures.findIndex((p) => p.id === ids[0]);
+    const chosen = ids.length === 1 && at >= 0 ? pictures.slice(at, at + 2) : pictures.filter((p) => ids.includes(p.id));
+    if (folder === null || chosen.length < 2) return;
+    this.viewer.close(true);
+    this.compare.open(chosen.slice(0, 4), pictures);
+  }
+
+  /** There is a display to fill, and the host leaves it to the viewer. */
+  get canFillScreen(): boolean {
+    return this.hosts.shell !== undefined && !this.options.viewerInHostWindow;
+  }
+
+  /** What opens over the browser fills the display, where it may, or goes back into the window. */
+  setFillsScreen(on: boolean): void {
+    if (on) this.fitToDisplay();
+    const { shell } = this.hosts;
+    if (!shell || on === this.fillsScreen || (on && !this.canFillScreen)) return;
+    this.fillsScreen = on;
+    this.changed();
+    // Refused: it still has the whole window.
+    void (on ? shell.windows.enterFullScreen() : shell.windows.leaveFullScreen()).catch(() => {});
+  }
+
+  /** Previews are as large as the display, so that a photo is sharp at fit whichever way it is turned. */
+  private fitToDisplay(): void {
+    // Tests of the logic have no display.
+    if (typeof screen === 'undefined') return;
+    this.images.setPreviewPixels(Math.round(Math.max(screen.width, screen.height) * devicePixelRatio));
   }
 
   /** A folder's tile opens the folder, a photo's the photo. */
@@ -252,7 +305,8 @@ export class AppModel extends Observable {
 
   /** The browser has other photos, or another order. While another folder opens, the viewer stays with the photo it shows. */
   private photosChanged(): void {
-    const { browser, viewer, hosts: { files: { paths } } } = this;
+    const { browser, viewer, compare, hosts: { files: { paths } } } = this;
+    if (compare.isOpen) compare.replace(browser.visible);
     const folder = viewer.current && paths.parent(viewer.current.path);
     if (folder != null && browser.folder !== null && paths.same(folder, browser.folder)) viewer.replace(browser.visible);
   }

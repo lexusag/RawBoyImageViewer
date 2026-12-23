@@ -24,6 +24,8 @@ export const Keys = {
   /** "zoom", or "navigate" */
   wheel: 'viewer.wheel',
   realPreview: 'viewer.realPreview',
+  slideshowSeconds: 'viewer.slideshowSeconds',
+  slideshowRandom: 'viewer.slideshowRandom',
   uiScale: 'app.uiScale',
   cacheLimitMB: 'cache.limitMB',
   autoAdvance: 'culling.autoAdvance',

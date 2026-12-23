@@ -10,6 +10,7 @@ function cullingKey(app: AppModel, code: string): boolean {
   else if (code === 'KeyX') culling.toggleFlag(ids, 'reject');
   else if (code === 'KeyU') culling.clearFlag(ids);
   else if (code === 'BracketLeft' || code === 'BracketRight') void culling.rotate(ids, code === 'BracketRight');
+  else if (code === 'KeyS' && browser.current) app.openSlideshow(browser.current.id);
   else if (code === 'Delete') void app.recycleSelected();
   else return false;
   return true;

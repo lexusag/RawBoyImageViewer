@@ -3,6 +3,7 @@ import { SelectionSummary } from '../kit/index.ts';
 import { AppContext, useApp } from './AppContext.ts';
 import type { AppModel } from './AppModel.ts';
 import { browserKey } from './browser/keys.ts';
+import { CompareView } from './compare/CompareView.tsx';
 import { BrowserLayout } from './browser/layout.ts';
 import { FilterBar, SelectionStatus } from './browser/FilterBar.tsx';
 import { PhotoGrid } from './browser/PhotoGrid.tsx';
@@ -42,8 +43,9 @@ export function BrowserRoot({ app, isActive = true }: { app: AppModel; isActive?
     const onKey = (e: KeyboardEvent) => {
       // What is asked comes first.
       if (e.defaultPrevented || app.question) return;
-      if (app.viewer.isOpen) {
-        if (!belongsTo(e) && viewerKey(app.viewer, e)) e.preventDefault();
+      const view = [app.viewer, app.compare].find((v) => v.isOpen);
+      if (view) {
+        if (!belongsTo(e) && viewerKey(view, e)) e.preventDefault();
         return;
       }
       const search = root.current!.querySelector<HTMLInputElement>('[data-rbv-search]');
@@ -60,6 +62,7 @@ export function BrowserRoot({ app, isActive = true }: { app: AppModel; isActive?
       <AppContext value={surroundings}>
         <MenuHost scale={scale}>{width > 0 && <Panes width={width} />}</MenuHost>
         <ViewerView />
+        <CompareView />
         <RecycleDialog />
       </AppContext>
     </div>

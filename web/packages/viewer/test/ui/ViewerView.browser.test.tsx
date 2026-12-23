@@ -260,3 +260,60 @@ test('Delete asks first; Esc leaves the photo, Enter moves it, Ctrl+Z gets it ba
   await key('KeyZ', { ctrlKey: true });
   await until(() => expect(app.viewer.photos).toHaveLength(40));
 });
+
+test('C draws a crop over the photo, dragged by its corners, and Enter shows it cropped', async () => {
+  vi.spyOn(app.culling, 'orientationShown').mockResolvedValue(1);
+  await open('IMG_004');
+  await key('KeyC');
+  await until(() => expect(page.querySelector('.rbv-crop')).not.toBeNull());
+  const overlay = page.querySelector('.rbv-crop')!;
+  const place = app.viewer.zoom.place!;
+  // Above the bar, and away from the edges.
+  expect(place.y).toBeGreaterThan(20);
+  expect(place.y + place.height).toBeLessThan(find('.rbv-tool-bar')!.getBoundingClientRect().top);
+  await act(async () => [...page.querySelectorAll<HTMLElement>('.rbv-tool-bar [role=radio]')].find((b) => b.textContent === 'Free')!.click());
+  await pointer('pointerdown', place.x + 2, place.y + 2, overlay);
+  await pointer('pointermove', place.x + 2 + place.width / 2, place.y + 2 + place.height / 2, overlay);
+  await pointer('pointerup', place.x + 2 + place.width / 2, place.y + 2 + place.height / 2, overlay);
+  const { crop } = app.viewer.cropTool!;
+  expect([crop.left, crop.top, crop.right, crop.bottom].map((v) => Number(v.toFixed(3)))).toEqual([0.5, 0.5, 1, 1]);
+  await key('Enter');
+  await until(() => expect(page.querySelector('.rbv-crop')).toBeNull());
+  expect(app.viewer.isOpen).toBe(true);
+  expect(app.viewer.shownSize).toEqual({ width: 1500, height: 1000 });
+});
+
+test('photos side by side: a click takes the better one, the keys rate it, and Esc goes back to it', async () => {
+  await act(async () => app.openCompare(['IMG_003.jpg', 'IMG_004.jpg']));
+  await until(() => expect(app.compare.panes.every((pane) => pane.preview)).toBe(true));
+  const canvases = () => [...page.querySelectorAll('.rbv-pane canvas')];
+  const names = () => [...page.querySelectorAll('.rbv-pane')].map((pane) => pane.querySelector('.rbv-pill')!.textContent);
+  const [left, right] = canvases().map((c) => c.getBoundingClientRect());
+  expect([left.width, right.left - left.right]).toEqual([599, 2]);
+  const press = async (x: number) => {
+    await pointer('pointerdown', x, 300, canvases()[1]);
+    await pointer('pointerup', x, 300, canvases()[1]);
+    await act(async () => void canvases()[1].dispatchEvent(new PointerEvent('click', { bubbles: true, detail: 1, pointerType: 'mouse' })));
+  };
+  await press(900);
+  expect(names()).toEqual(['IMG_005.jpg', 'IMG_004.jpg']);
+  expect(page.querySelector('.rbv-pane[aria-current=true] .rbv-pill')!.textContent).toBe('IMG_004.jpg');
+  await key('Digit3');
+  expect(app.culling.rating('IMG_004.jpg').stars).toBe(3);
+  await key('Escape');
+  expect([page.querySelector('.rbv-compare'), app.browser.anchor]).toEqual([null, 'IMG_004.jpg']);
+});
+
+test('the slideshow’s bar goes when the pointer rests, and slides fade into each other', async () => {
+  app.hosts.settings.set('viewer.slideshowSeconds', 1);
+  await open('IMG_004');
+  await key('KeyS');
+  expect(find('.rbv-tool-bar')!.textContent).toContain('1 / 36');
+  await until(() => expect(page.querySelector('.rbv-fade')).not.toBeNull());
+  await until(() => expect(app.viewer.shown!.photo.id).toBe('IMG_005.jpg'));
+  await vi.waitFor(() => expect(find('.rbv-tool-bar')!.dataset.shown).toBe('false'), { timeout: 4000 });
+  await pointer('pointermove', 400, 300);
+  expect(find('.rbv-tool-bar')!.dataset.shown).toBe('true');
+  await key('Escape');
+  expect([find('.rbv-tool-bar'), app.viewer.isOpen]).toEqual([null, true]);
+});

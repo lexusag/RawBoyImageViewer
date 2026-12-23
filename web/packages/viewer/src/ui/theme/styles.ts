@@ -178,11 +178,29 @@ const CSS = `
 
 .rbv-viewer { position: absolute; inset: 0; z-index: 5; overflow: hidden; background: var(--rbv-ink-black); outline: none; }
 .rbv-viewer[data-fills-screen=true] { position: fixed; }
-.rbv-viewer > canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
-.rbv-viewer > canvas[data-zoomed] { cursor: grab; }
-.rbv-viewer > canvas[data-holding] { cursor: grabbing; }
-.rbv-viewer > canvas[data-band=previous] { cursor: var(--rbv-cursor-previous, w-resize); }
-.rbv-viewer > canvas[data-band=next] { cursor: var(--rbv-cursor-next, e-resize); }
+.rbv-viewer canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.rbv-viewer canvas[data-zoomed] { cursor: grab; }
+.rbv-viewer canvas[data-holding] { cursor: grabbing; }
+.rbv-viewer canvas[data-band=previous] { cursor: var(--rbv-cursor-previous, w-resize); }
+.rbv-viewer canvas[data-band=next] { cursor: var(--rbv-cursor-next, e-resize); }
+.rbv-viewer > .rbv-fade { pointer-events: none; }
+.rbv-crop { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.rbv-crop-outside { fill: rgb(0 0 0 / 0.6); }
+.rbv-crop rect { fill: none; stroke: var(--rbv-paper-white); stroke-width: 1; }
+.rbv-crop-thirds { fill: none; stroke: var(--rbv-paper-white); stroke-width: 1; opacity: 0.3; }
+.rbv-crop-corners { fill: none; stroke: var(--rbv-paper-white); stroke-width: 3; }
+/* Its bar wraps where the window is narrow. */
+.rbv-tool-dock { position: absolute; left: 12px; right: 12px; bottom: var(--rbv-space-lg); display: flex; justify-content: center; pointer-events: none; }
+.rbv-tool-bar {
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--rbv-space-sm); padding: var(--rbv-space-sm) var(--rbv-space-md);
+  border: 1px solid var(--rbv-hairline); border-radius: var(--rbv-radius-card); background: var(--rbv-graphite-surface); pointer-events: auto;
+  transition: opacity 0.15s;
+}
+.rbv-tool-bar[data-shown=false] { opacity: 0; pointer-events: none; }
+.rbv-compare { display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; gap: 2px; }
+.rbv-compare[data-count='4'] { grid-template: 1fr 1fr / 1fr 1fr; grid-auto-flow: row; }
+.rbv-pane { position: relative; overflow: hidden; min-width: 0; min-height: 0; }
+.rbv-pane[aria-current=true]::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--rbv-safelight-amber); pointer-events: none; }
 .rbv-pill {
   position: absolute; min-width: 64px; height: 22px; padding: 0 8px; border: 1px solid var(--rbv-hairline); border-radius: var(--rbv-radius-chip);
   background: var(--rbv-graphite-surface); font-size: var(--rbv-font-label); font-weight: 500; line-height: 20px; text-align: center;

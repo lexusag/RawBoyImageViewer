@@ -12,6 +12,8 @@ export interface SidecarFacts {
   readonly crop?: CropRect;
   /** RawBoy's edits are in there: the photo's turn is kept in RawBoy's fields too. */
   readonly hasDevelop: boolean;
+  /** RawBoy straightened it: its crop is measured in a frame the viewer can't draw. */
+  readonly isStraightened?: boolean;
 }
 
 export const NO_FACTS: SidecarFacts = { rating: Rating.none, hasDevelop: false };
@@ -57,6 +59,7 @@ export const SidecarFiles = {
       orientation: turned !== own || orientation !== undefined ? turned : undefined,
       crop: geometry.crop,
       hasDevelop: true,
+      isStraightened: geometry.isStraightened,
     };
   },
 

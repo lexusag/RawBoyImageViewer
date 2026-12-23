@@ -20,6 +20,8 @@ export function photoMenu(app: AppModel, photo: BrowsePhoto): MenuItem[] {
     ...(photo.type === 'video' ? [] : [
       { label: 'Rotate Left', run: () => void culling.rotate(ids(), false) },
       { label: 'Rotate Right', run: () => void culling.rotate(ids(), true) },
+      { label: 'Compare', run: () => app.openCompare(ids()) },
+      ...(viewer.isOpen ? [] : [{ label: 'Slideshow', run: () => app.openSlideshow(photo.id) }]),
       null,
     ]),
     { label: 'Copy File Name', run: () => copy(photo.id) },

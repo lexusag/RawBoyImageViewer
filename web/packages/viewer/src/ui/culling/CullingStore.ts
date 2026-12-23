@@ -39,7 +39,7 @@ const photos = (n: number) => SelectionSummary.counted(n, 'photo');
 const reasonOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
- * Stars, picks, rejects and turns of the open folder, kept in XMP sidecars as RawBoy Browser keeps them: read when the folder
+ * Stars, picks, rejects, turns and crops of the open folder, kept in XMP sidecars as RawBoy Browser keeps them: read when the folder
  * opens, written 0.4 s after each change (one write at a time, each reading the file afresh), undoable together with moves to
  * the bin and the Recycle Bin.
  */
@@ -99,6 +99,11 @@ export class CullingStore extends Observable {
     const { crop } = this.of(id);
     const shown = crop && CropRect.insideFrame(crop);
     return shown && !CropRect.isFull(shown) ? shown : undefined;
+  }
+
+  /** RawBoy straightened the photo, so it is cropped there. */
+  isStraightened(id: string): boolean {
+    return this.of(id).isStraightened === true;
   }
 
   sidecarsOf(id: string): readonly string[] {
@@ -194,6 +199,14 @@ export class CullingStore extends Observable {
     return this.unwritten.has(id) || this.inFlight.has(id);
   }
 
+  /** The same for a photo that is about to be turned or cropped: a guess is replaced by asking the file. */
+  private async readableOwn(photo: BrowsePhoto): Promise<OwnOrientation & { readonly guessed: number }> {
+    const guess = await this.own(photo);
+    const own = guess.isGuess ? await this.readOwn(photo) : guess;
+    if (guess.isGuess && !own.isGuess) this.owns.set(photo.id, { modified: photo.modified, own: Promise.resolve(own) });
+    return { ...own, guessed: guess.value };
+  }
+
   /** [photo]'s own orientation, kept while the file stays the same. */
   private own(photo: BrowsePhoto): Promise<OwnOrientation> {
     const known = this.owns.get(photo.id);
@@ -262,12 +275,7 @@ export class CullingStore extends Observable {
     const { visit } = this;
     const targets = ids.flatMap((id) => this.photos.get(id) ?? []).filter((p) => p.type !== 'video');
     const owns = new Map<string, OwnOrientation & { guessed: number }>();
-    await eachOf(targets, async (photo) => {
-      const guess = await this.own(photo);
-      const own = guess.isGuess ? await this.readOwn(photo) : guess;
-      if (guess.isGuess && !own.isGuess) this.owns.set(photo.id, { modified: photo.modified, own: Promise.resolve(own) });
-      owns.set(photo.id, { ...own, guessed: guess.value });
-    });
+    await eachOf(targets, async (photo) => void owns.set(photo.id, await this.readableOwn(photo)));
     if (visit !== this.visit) return;
     const before: Turned[] = [];
     let unread = 0;
@@ -294,6 +302,34 @@ export class CullingStore extends Observable {
     }
     if (unread > 0) this.message = `${photos(unread)} couldn’t be read to turn ${unread === 1 ? 'it' : 'them'}`;
     if (before.length > 0) this.push({ kind: 'turns', before });
+    this.changed();
+    this.onFacts?.();
+  }
+
+  /** The orientation the photo is shown in (EXIF 1 to 8), its file's own or a sidecar's; null when the file can't be read. */
+  async orientationShown(id: string): Promise<number | null> {
+    const photo = this.photos.get(id);
+    if (!photo) return null;
+    const { value, isGuess } = await this.readableOwn(photo);
+    return isGuess ? null : (this.of(id).orientation ?? value);
+  }
+
+  /**
+   * Keeps [crop] for the photo as the crop tool gives it, RawBoy's way, and [orientation] when the tool turned it: both are one
+   * step to undo.
+   */
+  async setCrop(id: string, crop: CropRect, orientation?: number): Promise<void> {
+    const { visit } = this;
+    const shown = await this.orientationShown(id);
+    if (visit !== this.visit || !this.photos.has(id)) return;
+    if (shown === null) return this.say(`${id} couldn’t be read to crop it`);
+    const before = this.of(id);
+    const { quarterTurns } = Orientation.delta(shown, orientation ?? shown);
+    const kept = CropMath.afterTool(crop, before.crop ?? CropRect.full, quarterTurns);
+    const turns = orientation !== undefined && orientation !== shown;
+    if (!turns && sameCrop(kept, before.crop ?? CropRect.full)) return;
+    this.push({ kind: 'turns', before: [{ id, orientation: before.orientation, crop: before.crop }] });
+    this.change(id, { crop: CropRect.isFull(kept) ? undefined : kept, ...(turns && { orientation }) }, 'turn');
     this.changed();
     this.onFacts?.();
   }
@@ -522,6 +558,8 @@ function refusal(refused: readonly RefusedPhoto[]): string {
       : codes.has('denied') ? ': no permission' : '';
   return `couldn’t be moved${why}`;
 }
+
+const sameCrop = (a: CropRect, b: CropRect) => a.left === b.left && a.top === b.top && a.right === b.right && a.bottom === b.bottom;
 
 /** Runs [work] on [items], a few at a time. */
 async function eachOf<T>(items: readonly T[], work: (item: T) => Promise<void>): Promise<void> {
