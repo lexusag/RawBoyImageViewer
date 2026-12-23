@@ -133,8 +133,16 @@ unsafe extern "system" fn hear_display_changes(
 /// Moves the window onto a display when too little of it is on any.
 fn rescue<R: Runtime>(window: &Window<R>) {
     let rescue = || {
-        // Windows takes care of these itself, and a minimised window is far away on purpose.
-        if window.is_minimized()? || window.is_maximized()? || window.is_fullscreen()? {
+        // Windows takes care of maximised windows itself, and a minimised one is far away on purpose.
+        if window.is_minimized()? || window.is_maximized()? {
+            return Ok(());
+        }
+        if window.is_fullscreen()? {
+            // Its display may be another one now, or have another size.
+            if let Some(display) = window.current_monitor()? {
+                window.set_position(*display.position())?;
+                window.set_size(*display.size())?;
+            }
             return Ok(());
         }
         let (at, size) = (window.outer_position()?, window.outer_size()?);

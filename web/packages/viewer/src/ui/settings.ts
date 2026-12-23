@@ -20,6 +20,10 @@ export const Keys = {
   pinFavourites: 'browser.pinFavourites',
   pinRecent: 'browser.pinRecent',
   openLastFolder: 'browser.openLastFolder',
+  pinnedEdges: 'viewer.pinnedEdges',
+  /** "zoom", or "navigate" */
+  wheel: 'viewer.wheel',
+  realPreview: 'viewer.realPreview',
   uiScale: 'app.uiScale',
   cacheLimitMB: 'cache.limitMB',
 } as const;

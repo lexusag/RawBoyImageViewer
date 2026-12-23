@@ -11,6 +11,7 @@ export function SettingsPanel({ app }: { app: AppModel }) {
   useLayoutEffect(installStyles, []);
   const [, setScale] = useSetting<number>(settings, Keys.uiScale, 1);
   const [openLast, setOpenLast] = useSetting<boolean>(settings, Keys.openLastFolder, true);
+  const [wheel, setWheel] = useSetting<string>(settings, Keys.wheel, 'navigate');
   const [chosenLimit, setLimit] = useSetting<number>(settings, Keys.cacheLimitMB, 0);
   const [cacheSize, setCacheSize] = useState<number | null>(null);
   const measure = () => void pictures.thumbnailCacheSize().then(setCacheSize, () => setCacheSize(null));
@@ -30,6 +31,12 @@ export function SettingsPanel({ app }: { app: AppModel }) {
       </Line>
       <Line label="Open the last folder at launch">
         <input type="checkbox" checked={openLast} onChange={(e) => setOpenLast(e.target.checked)} />
+      </Line>
+      <Line label="Mouse wheel in the viewer">
+        <select className="rbv-select" value={wheel} onChange={(e) => setWheel(e.target.value)}>
+          <option value="navigate">Changes photos (zooms once zoomed in)</option>
+          <option value="zoom">Zooms</option>
+        </select>
       </Line>
       <Line label="Thumbnail cache limit">
         <select className="rbv-select" value={cacheLimitMB(settings)} onChange={(e) => setLimit(Number(e.target.value))}>

@@ -1,0 +1,155 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { MemoryFileHost, type SettingsStore, type ShellHost } from '../../src/host/index.ts';
+import { XmpSidecar } from '../../src/kit/index.ts';
+import { AppModel } from '../../src/ui/index.ts';
+import { FakePictures } from '../imaging/fakes.ts';
+
+const FOLDER = 'C:\\Photos';
+const path = (name: string) => `${FOLDER}\\${name}`;
+let host: MemoryFileHost;
+let pictures: FakePictures;
+let app: AppModel;
+let screen: string[];
+
+const settings = () => {
+  const values = new Map<string, unknown>();
+  const get = (key: string) => values.get(key);
+  return {
+    get, set: (key: string, value: unknown) => values.set(key, value), onChange: () => () => {},
+    number: (key: string) => Number(get(key) ?? 0), string: get, bool: (key: string) => get(key) === true, strings: (key: string) => get(key) ?? [],
+  } as unknown as SettingsStore;
+};
+
+beforeEach(async () => {
+  host = new MemoryFileHost({ windows: true });
+  await host.mkdir(FOLDER);
+  for (const name of ['a.jpg', 'b.jpg', 'c.mp4', 'd.jpg', 'e.jpg', 'f.jpg', 'g.jpg']) await host.writeFileAtomic(path(name), new Uint8Array(1));
+  pictures = new FakePictures();
+  pictures.size = { width: 6000, height: 3000 };
+  screen = [];
+  const windows = {
+    onDisplaysChanged: () => () => {}, enterFullScreen: async () => void screen.push('fill'), leaveFullScreen: async () => void screen.push('leave'),
+  };
+  app = new AppModel({ files: host, pictures, settings: settings(), shell: { can: {}, windows } as unknown as ShellHost });
+  app.browser.sort = 'name';
+  await app.browse(FOLDER);
+});
+afterEach(() => {
+  app.dispose();
+  expect(pictures.alive).toBe(0);
+});
+
+const shows = async (name: string) => {
+  await vi.waitFor(() => expect(app.viewer.shown?.photo.id).toBe(name));
+  expect(app.viewer.current?.id).toBe(name);
+};
+const photosAsked = () => pictures.asked.map((a) => host.paths.name(a.path));
+
+test('it steps through the pictures in the browser’s order, and the browser ends where it did', async () => {
+  app.openPhoto('b.jpg');
+  await shows('b.jpg');
+  expect(screen).toEqual(['fill']);
+  app.viewer.handle({ kind: 'next' });
+  await shows('d.jpg'); // past the video
+  app.viewer.handle({ kind: 'last' });
+  app.viewer.handle({ kind: 'next' });
+  await shows('g.jpg');
+  app.viewer.handle({ kind: 'dismiss' });
+  expect([app.viewer.isOpen, app.browser.anchor, screen]).toEqual([false, 'g.jpg', ['fill', 'leave']]);
+  app.openPhoto('c.mp4');
+  expect(app.viewer.isOpen).toBe(false);
+});
+
+test('the next three photos and the last one are loaded ahead, but not those keys fly past', async () => {
+  app.openPhoto('a.jpg');
+  await vi.waitFor(() => expect(photosAsked()).toEqual(['a.jpg', 'b.jpg', 'd.jpg', 'e.jpg']));
+  app.viewer.handle({ kind: 'last' });
+  app.viewer.handle({ kind: 'previous' });
+  await shows('f.jpg');
+  expect(photosAsked().slice(4, 5)).toEqual(['f.jpg']);
+});
+
+test('photos in the cloud are only loaded ahead when they are next', async () => {
+  for (const name of ['b.jpg', 'd.jpg']) host.setOnlineOnly(path(name));
+  await app.browser.reload();
+  app.openPhoto('a.jpg');
+  await vi.waitFor(() => expect(photosAsked()).toEqual(['a.jpg', 'b.jpg', 'e.jpg']));
+});
+
+test('Esc closes a panel first, then the viewer', async () => {
+  app.openPhoto('a.jpg');
+  await shows('a.jpg');
+  app.viewer.handle({ kind: 'togglePanel', edge: 'right' });
+  app.viewer.handle({ kind: 'dismiss' });
+  expect([app.viewer.isOpen, app.viewer.panels.visible.size]).toEqual([true, 0]);
+  app.viewer.handle({ kind: 'dismiss' });
+  expect(app.viewer.isOpen).toBe(false);
+});
+
+test('zooming in asks for every pixel once, and another photo lets go of them', async () => {
+  app.openPhoto('a.jpg');
+  await shows('a.jpg');
+  const { zoom } = app.viewer;
+  zoom.setArea({ x: 0, y: 0, width: 100, height: 100 }, 1);
+  await vi.waitFor(() => expect(photosAsked()).toHaveLength(4));
+  expect(app.viewer.full).toBeNull();
+  app.viewer.handle({ kind: 'toggleZoom' });
+  zoom.pan({ x: 5, y: 5 });
+  await vi.waitFor(() => expect(app.viewer.full).not.toBeNull());
+  expect(pictures.asked.slice(4)).toEqual([{ path: path('a.jpg'), request: { orientation: undefined } }]);
+  expect([zoom.isFit, zoom.devicePixels, app.viewer.isLoading]).toEqual([false, 1, false]);
+  app.viewer.handle({ kind: 'next' });
+  await shows('b.jpg');
+  expect([app.viewer.full, zoom.isFit]).toEqual([null, true]);
+});
+
+test('a photo that can’t be shown says so, and the next one is there', async () => {
+  pictures.fails = (at) => at === path('b.jpg');
+  app.openPhoto('b.jpg');
+  await vi.waitFor(() => expect(app.viewer.error).toContain('b.jpg'));
+  expect(app.viewer.shown).toBeNull();
+  app.viewer.handle({ kind: 'next' });
+  await shows('d.jpg');
+  expect(app.viewer.error).toBeNull();
+});
+
+test('goes on with the photo when others come and go, and with the next one when it went', async () => {
+  app.openPhoto('d.jpg');
+  await shows('d.jpg');
+  await host.writeFileAtomic(path('aa.jpg'), new Uint8Array(1));
+  await app.browser.reload();
+  expect([app.viewer.index, app.viewer.current?.id, app.viewer.photos.length]).toEqual([3, 'd.jpg', 7]);
+  await host.recycle([path('d.jpg'), path('e.jpg')]);
+  await app.browser.reload();
+  await shows('f.jpg');
+  await host.recycle([path('f.jpg'), path('g.jpg')]);
+  await app.browser.reload();
+  await shows('b.jpg');
+  await host.recycle([path('a.jpg'), path('aa.jpg'), path('b.jpg')]);
+  await app.browser.reload();
+  expect(app.viewer.isOpen).toBe(false);
+});
+
+test('turned or cropped elsewhere, it is shown that way', async () => {
+  app.openPhoto('a.jpg');
+  await shows('a.jpg');
+  const text = XmpSidecar.write(null, { stars: 3, flag: null }).replace('xmp:Rating', 'xmlns:tiff="http://ns.adobe.com/tiff/1.0/" tiff:Orientation="6" xmp:Rating');
+  await host.writeFileAtomic(path('a.xmp'), new TextEncoder().encode(text) as Uint8Array<ArrayBuffer>);
+  await app.browser.reload();
+  await vi.waitFor(() => expect(app.viewer.shown?.orientation).toBe(6));
+});
+
+test('opening another folder closes it', async () => {
+  app.openPhoto('a.jpg');
+  await shows('a.jpg');
+  await app.browse('C:\\');
+  expect([app.viewer.isOpen, app.browser.folder]).toEqual([false, 'C:\\']);
+});
+
+test('inside a host’s window it leaves the display alone', async () => {
+  app.options = { ...app.options, viewerInHostWindow: true };
+  app.openPhoto('a.jpg');
+  app.viewer.handle({ kind: 'toggleFullScreen' });
+  await shows('a.jpg');
+  expect([screen, app.viewer.canFillScreen]).toEqual([[], false]);
+});

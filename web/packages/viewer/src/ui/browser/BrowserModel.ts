@@ -57,8 +57,8 @@ export class BrowserModel extends Observable {
 
   /** A folder was opened (the app watches it). */
   onLoad?: (folder: string) => void;
-  /** Capture dates were read and the photos reordered. */
-  onOrderChanged?: () => void;
+  /** [visible] has other photos now, or another order. */
+  onPhotos?: () => void;
 
   private generation = 0;
   private filterText = '';
@@ -258,7 +258,6 @@ export class BrowserModel extends Observable {
     this.isReadingDates = false;
     this.reorder();
     if (atFirst) this.anchor = this.visible[0]?.id ?? this.items[0]?.id ?? null;
-    this.onOrderChanged?.();
   }
 
   private async captureDate({ path, type, size, onlineOnly }: BrowsePhoto): Promise<string | null> {
@@ -289,6 +288,7 @@ export class BrowserModel extends Observable {
     this.items = items;
     this.places = new Map(items.map((entry, i) => [entry.id, i]));
     this.changed();
+    this.onPhotos?.();
   }
 
   // Folders

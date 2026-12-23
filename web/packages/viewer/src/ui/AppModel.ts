@@ -5,6 +5,7 @@ import { BrowserModel } from './browser/BrowserModel.ts';
 import { Observable } from './Observable.ts';
 import { cacheLimitMB, Keys, setting } from './settings.ts';
 import { Sidecars } from './Sidecars.ts';
+import { ViewerSession } from './viewer/ViewerSession.ts';
 import { defaultOptions, type ViewerOptions } from './ViewerOptions.ts';
 
 /** What the screens need from the app they are in. */
@@ -24,6 +25,7 @@ export class AppModel extends Observable {
   readonly browser: BrowserModel;
   readonly thumbnails: ThumbnailStore;
   readonly images: ImageStore;
+  readonly viewer: ViewerSession;
   options: ViewerOptions;
   private unwatch: Unsubscribe | null = null;
   private watched: string | null = null;
@@ -37,7 +39,15 @@ export class AppModel extends Observable {
     this.browser = new BrowserModel(files, settings, this.sidecars);
     this.thumbnails = new ThumbnailStore(hosts);
     this.images = new ImageStore(hosts);
-    this.sidecars.onRead = () => this.browser.ratingsChanged();
+    this.viewer = new ViewerSession(this);
+    this.sidecars.onRead = () => {
+      this.browser.ratingsChanged();
+      this.viewer.sidecarsChanged();
+    };
+    this.browser.onPhotos = () => this.photosChanged();
+    this.viewer.onClose = (id) => {
+      if (this.browser.visible.some((photo) => photo.id === id)) this.browser.select(id!);
+    };
     this.browser.onLoad = (folder) => void this.watch(folder);
     const applyLimit = () => void pictures.limitThumbnailCache(cacheLimitMB(settings) * 1_000_000).catch(() => {});
     applyLimit();
@@ -47,6 +57,7 @@ export class AppModel extends Observable {
   /** The app is done with it: frees the pictures and stops watching. */
   dispose(): void {
     this.stopListening();
+    this.viewer.dispose();
     this.unwatch?.();
     this.unwatch = null;
     this.watched = null;
@@ -63,17 +74,20 @@ export class AppModel extends Observable {
     await this.browser.load(folder, { select: files.paths.name(path) });
     const { current } = this.browser;
     if (current && this.browser.selection.has(current.id)) this.openPhoto(current.id);
+    else this.viewer.close();
   }
 
-  /** Shows [folder] in the browser. */
+  /** Shows [folder] in the browser, closing the viewer. */
   browse(folder: string): Promise<void> {
+    this.viewer.close();
     return this.browser.load(folder);
   }
 
-  /** What a double click or Enter does with a photo. The viewer isn't there yet (W4.5): the preview shows it. */
+  /** What a double click or Enter does with a photo: the viewer, on the browser's photos in its order. */
   openPhoto(id: string): void {
     this.browser.select(id);
-    this.browser.showPreview = true;
+    // The viewer shows pictures only.
+    if (this.browser.current?.type !== 'video') this.viewer.open(this.browser.visible, id);
   }
 
   /** A folder's tile opens the folder, a photo's the photo. */
@@ -91,6 +105,13 @@ export class AppModel extends Observable {
     if (!setting(this.hosts.settings, Keys.openLastFolder, true)) return;
     const last = await this.browser.lastFolder();
     if (last !== null && this.browser.folder === null && this.browser.opening === null) await this.browse(last);
+  }
+
+  /** The browser has other photos, or another order. While another folder opens, the viewer stays with the photo it shows. */
+  private photosChanged(): void {
+    const { browser, viewer, hosts: { files: { paths } } } = this;
+    const folder = viewer.current && paths.parent(viewer.current.path);
+    if (folder != null && browser.folder !== null && paths.same(folder, browser.folder)) viewer.replace(browser.visible);
   }
 
   /** Follows changes made elsewhere: new photos, or another app's ratings. */

@@ -15,8 +15,10 @@ import { interfaceScale, Keys, useSetting } from './settings.ts';
 import { Button, ResizeHandle } from './theme/controls.tsx';
 import { MenuHost } from './theme/Menu.tsx';
 import { installStyles } from './theme/styles.ts';
+import { viewerKey } from './viewer/keys.ts';
+import { ViewerView } from './viewer/ViewerView.tsx';
 
-/** The photo browser of [app]. It fills the element it is in, and takes the page's keys while [isActive]. */
+/** The photo browser of [app], and its viewer. It fills the element it is in, and takes the page's keys while [isActive]. */
 export function BrowserRoot({ app, isActive = true }: { app: AppModel; isActive?: boolean }) {
   const { settings } = app.hosts;
   useSetting<number>(settings, Keys.uiScale, 1);
@@ -38,6 +40,10 @@ export function BrowserRoot({ app, isActive = true }: { app: AppModel; isActive?
     if (!isActive) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
+      if (app.viewer.isOpen) {
+        if (!belongsTo(e) && viewerKey(app.viewer, e)) e.preventDefault();
+        return;
+      }
       const search = root.current!.querySelector<HTMLInputElement>('[data-rbv-search]');
       if (e.code === 'KeyF' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) search?.select();
       else if (belongsTo(e) || !browserKey(app, e, columns.current)) return;
@@ -51,6 +57,7 @@ export function BrowserRoot({ app, isActive = true }: { app: AppModel; isActive?
     <div ref={root} className="rbv-root" style={{ zoom: scale }} onContextMenu={(e) => isText(e.target) || e.preventDefault()}>
       <AppContext value={surroundings}>
         <MenuHost scale={scale}>{width > 0 && <Panes width={width} />}</MenuHost>
+        <ViewerView />
       </AppContext>
     </div>
   );
