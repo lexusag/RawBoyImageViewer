@@ -40,7 +40,8 @@ export function ActionPanel() {
           <Action icon="warning" title={viewer.showClipping ? 'Hide clipping' : 'Show clipping'} shortcut="J" command={{ kind: 'toggleClipping' }} />
           {viewer.canDevelop && (
             <Action
-              icon={viewer.realPreview ? 'check' : 'checkOff'} title="Develop raws (real preview)" shortcut="R" command={{ kind: 'toggleRealPreview' }}
+              icon={viewer.realPreview ? 'check' : 'checkOff'} title="Develop raws (real preview)" shortcut="R"
+              disabled={viewer.current?.type !== 'raw'} command={{ kind: 'toggleRealPreview' }}
             />
           )}
           <Action icon="play" title="Slideshow" shortcut="S" command={{ kind: 'toggleSlideshow' }} />

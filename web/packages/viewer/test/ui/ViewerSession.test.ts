@@ -140,6 +140,22 @@ test('raws that were stepped past are not developed any more, and only the next 
   await developing();
 });
 
+test('R leaves a photo that is no raw as it is, zoom and all, and says why', async () => {
+  app.dispose();
+  app = new AppModel({ files: host, pictures, settings: settings(), raws: { develop: (at, request) => pictures.develop(at, request) } });
+  app.browser.sort = 'name';
+  await app.browse(FOLDER);
+  app.openPhoto('a.jpg');
+  await shows('a.jpg');
+  const { viewer } = app;
+  viewer.zoom.setArea({ x: 0, y: 0, width: 100, height: 100 }, 1);
+  viewer.handle({ kind: 'toggleZoom' });
+  await vi.waitFor(() => expect(viewer.full).not.toBeNull());
+  viewer.handle({ kind: 'toggleRealPreview' });
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  expect([viewer.realPreview, viewer.zoom.isFit, viewer.full !== null, viewer.flash.text]).toEqual([false, false, true, 'Not a raw: nothing to develop']);
+});
+
 test('a photo that can’t be shown says so, and the next one is there', async () => {
   pictures.fails = (at) => at === path('b.jpg');
   app.openPhoto('b.jpg');
