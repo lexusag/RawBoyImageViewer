@@ -1,8 +1,10 @@
-import type { FileChange, FileHost, QuitQuestion, SettingsStore, ShellHost, Unsubscribe } from '../host/index.ts';
+import { HostError, type FileChange, type FileHost, type QuitQuestion, type SettingsStore, type ShellHost, type Unsubscribe } from '../host/index.ts';
 import { ImageStore, ThumbnailStore, type PictureHost, type RawDeveloper } from '../imaging/index.ts';
 import { PhotoFileType, SelectionSummary } from '../kit/index.ts';
 import { BrowserModel } from './browser/BrowserModel.ts';
+import { BIN_FOLDER } from './browser/FolderScanner.ts';
 import { CullingStore } from './culling/CullingStore.ts';
+import type { RefusedPhoto } from './culling/FileMoves.ts';
 import { Observable } from './Observable.ts';
 import { cacheLimitMB, Keys, setting } from './settings.ts';
 import { ViewerSession } from './viewer/ViewerSession.ts';
@@ -19,10 +21,14 @@ export interface ViewerHosts {
   raws?: RawDeveloper;
 }
 
-/** Asked before photos go to the Recycle Bin. */
+/** Asked before photos go to the Recycle Bin, and told when they couldn't. */
 export interface RecycleQuestion {
   readonly title: string;
   readonly detail: string;
+  /** What the button says that does it; without one there is nothing to decide, only to read. */
+  readonly action: string | null;
+  /** Whether it can be left out from now on. */
+  readonly canSkip: boolean;
   /** Null: leave them. */
   answer(choice: { dontAskAgain: boolean } | null): void;
 }
@@ -37,6 +43,8 @@ export class AppModel extends Observable {
   options: ViewerOptions;
   /** What the screen has to ask now. */
   question: RecycleQuestion | null = null;
+  /** The folders found to have no Recycle Bin. */
+  private readonly binless = new Set<string>();
   private unwatch: Unsubscribe | null = null;
   private watched: string | null = null;
   private readonly stops: Unsubscribe[];
@@ -148,6 +156,7 @@ export class AppModel extends Observable {
     const { settings } = this.hosts;
     const { folder } = this.browser;
     if (ids.length === 0 || folder === null || !this.canRecycle || this.question) return false;
+    if (this.binless.has(folder)) return this.moveToBin(folder, ids, !settings.bool(Keys.recycleWithoutAsking));
     if (!settings.bool(Keys.recycleWithoutAsking)) {
       const isNews = !settings.bool(Keys.syncedBinExplained) && (await this.isSynced(folder));
       const choice = await this.askToRecycle(ids.length, isNews);
@@ -157,7 +166,39 @@ export class AppModel extends Observable {
     }
     // Another folder was opened from outside meanwhile: the names mean other photos there.
     if (this.browser.folder !== folder) return false;
-    await this.culling.recycle(ids);
+    const refused = await this.culling.discard(ids, 'recycleBin');
+    const withoutBin = refused.filter(({ error }) => error instanceof HostError && error.code === 'noRecycleBin');
+    if (withoutBin.length === 0) return this.tell(refused);
+    this.binless.add(folder);
+    await this.moveToBin(folder, withoutBin.map(({ main }) => main), true);
+    return this.tell(refused.filter((photo) => !withoutBin.includes(photo)));
+  }
+
+  /** Where Windows would delete for good, the folder's own `_bin` takes them instead. */
+  private async moveToBin(folder: string, ids: readonly string[], asks: boolean): Promise<boolean> {
+    const [them, stay] = ids.length === 1 ? ['it', 'it stays'] : ['them', 'they stay'];
+    if (asks && !(await this.ask({
+      title: `Move ${SelectionSummary.counted(ids.length, 'photo')} to ${BIN_FOLDER} instead?`,
+      detail: `This folder’s drive has no Recycle Bin, so Windows would delete ${them} for good. In the folder’s ${BIN_FOLDER}, ${stay} `
+        + `on the drive, and Ctrl+Z puts ${them} back.`,
+      action: `Move to ${BIN_FOLDER}`,
+      canSkip: false,
+    }))) return false;
+    if (this.browser.folder !== folder) return false;
+    return this.tell(await this.culling.discard(ids, 'bin'));
+  }
+
+  /** Says which photos are still there, and why: a line in the bar is easily missed. Always true, as what was asked is done. */
+  private async tell(refused: readonly RefusedPhoto[]): Promise<boolean> {
+    if (refused.length === 0) return true;
+    const [{ main, error }] = refused;
+    const others = refused.length - 1;
+    await this.ask({
+      title: `${SelectionSummary.counted(refused.length, 'photo')} couldn’t be moved`,
+      detail: `${main}: ${error instanceof Error ? error.message : String(error)}${others > 0 ? ` (and ${others} more)` : ''}`,
+      action: null,
+      canSkip: false,
+    });
     return true;
   }
 
@@ -168,11 +209,19 @@ export class AppModel extends Observable {
   }
 
   private askToRecycle(count: number, isSynced: boolean): Promise<{ dontAskAgain: boolean } | null> {
+    return this.ask({
+      title: `Move ${SelectionSummary.counted(count, 'photo')} to the Recycle Bin?`,
+      detail: `A photo’s JPEG and sidecars go with it. Ctrl+Z puts ${count === 1 ? 'it' : 'them'} back.${
+        isSynced ? ' This folder syncs with the cloud: they go there and on your other devices too.' : ''}`,
+      action: 'Move to Recycle Bin',
+      canSkip: true,
+    });
+  }
+
+  private ask(question: Omit<RecycleQuestion, 'answer'>): Promise<{ dontAskAgain: boolean } | null> {
     return new Promise((resolve) => {
       this.question = {
-        title: `Move ${SelectionSummary.counted(count, 'photo')} to the Recycle Bin?`,
-        detail: `A photo’s JPEG and sidecars go with it. Ctrl+Z puts ${count === 1 ? 'it' : 'them'} back.${
-          isSynced ? ' This folder syncs with the cloud: they go there and on your other devices too.' : ''}`,
+        ...question,
         answer: (choice) => {
           this.question = null;
           this.changed();

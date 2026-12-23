@@ -274,12 +274,38 @@ test('says once that a synced folder loses them everywhere', async () => {
 test('nothing is deleted for good where there is no Recycle Bin', async () => {
   await open({ 'a.jpg': 1 });
   files.recycle = async (paths) => ({ recycled: [], failed: paths.map((p) => ({ path: p, error: new HostError('noRecycleBin', p) })) });
-  const done = app.recycle(['a.jpg']);
+  let done = app.recycle(['a.jpg']);
   await answer({ dontAskAgain: false });
+  await vi.waitFor(() => expect(app.question?.action).toBe('Move to _bin'));
+  expect(culling.message).toContain('no Recycle Bin here');
+  await answer(null);
   await done;
   expect(await names()).toEqual(['a.jpg']);
-  expect(culling.message).toContain('no Recycle Bin here');
   expect(culling.canUndo).toBe(false);
+
+  // Known by now: the bin of the folder is what it asks about at once.
+  done = app.recycle(['a.jpg']);
+  expect((await answer({ dontAskAgain: false })).title).toBe('Move 1 photo to _bin instead?');
+  expect(await done).toBe(true);
+  expect([await names(), await names(path('_bin'))]).toEqual([[], ['a.jpg']]);
+  await app.undo();
+  expect(await names()).toEqual(['a.jpg']);
+});
+
+test('says which photos couldn’t go to the Recycle Bin, and why', async () => {
+  await open({ 'a.jpg': 1, 'b.jpg': 1 });
+  const recycle = files.recycle.bind(files);
+  files.recycle = async (paths) => {
+    const { recycled } = await recycle(paths.filter((p) => p !== path('b.jpg')));
+    return { recycled, failed: [{ path: path('b.jpg'), error: new HostError('busy', 'b.jpg is open in another program') }] };
+  };
+  const done = app.recycle(['a.jpg', 'b.jpg']);
+  await answer({ dontAskAgain: false });
+  await vi.waitFor(() => expect(app.question?.title).toBe('1 photo couldn’t be moved'));
+  expect(app.question).toMatchObject({ detail: 'b.jpg: b.jpg is open in another program', action: null });
+  await answer(null);
+  expect(await done).toBe(true);
+  expect(await names()).toEqual(['b.jpg']);
 });
 
 // Watching

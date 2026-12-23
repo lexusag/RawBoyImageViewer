@@ -5,7 +5,7 @@ import {
 } from '../../kit/index.ts';
 import { BIN_FOLDER, type BrowsePhoto } from '../browser/FolderScanner.ts';
 import { Observable } from '../Observable.ts';
-import { FileMoves, type MovedPhoto, type MoveResult, type PhotoFiles } from './FileMoves.ts';
+import { FileMoves, type MovedPhoto, type MoveResult, type PhotoFiles, type RefusedPhoto } from './FileMoves.ts';
 import { NO_FACTS, SidecarFiles, type SidecarFacts } from './SidecarFiles.ts';
 
 /** Folders have thousands of sidecars, and each is a trip to the host. */
@@ -407,7 +407,10 @@ export class CullingStore extends Observable {
   moveRejectsToBin(among: () => readonly BrowsePhoto[]): Promise<void> {
     return this.queued(async (folder) => {
       const rejects = among().filter((p) => this.rating(p.id).flag === 'reject');
-      if (rejects.length === 0) return this.say('No rejects to move');
+      if (rejects.length === 0) {
+        this.say('No rejects to move');
+        return;
+      }
       await this.move(folder, rejects, FileMoves.toBin, {
         what: `Move to ${BIN_FOLDER}`,
         done: (n) => `Moved ${SelectionSummary.counted(n, 'reject')} to ${BIN_FOLDER}`,
@@ -428,33 +431,42 @@ export class CullingStore extends Observable {
     });
   }
 
-  /** Moves the photos with their companions and sidecars to the Recycle Bin. The caller has asked already. */
-  recycle(ids: readonly string[]): Promise<void> {
-    return this.queued(async (folder) => {
+  /**
+   * Moves the photos with their companions and sidecars to the Recycle Bin, or into the folder's `_bin`, and gives the ones
+   * that couldn't be moved. The caller has asked already, and tells of those.
+   */
+  async discard(ids: readonly string[], to: 'recycleBin' | 'bin'): Promise<readonly RefusedPhoto[]> {
+    let refused: readonly RefusedPhoto[] = [];
+    const [how, name] = to === 'bin' ? [FileMoves.toBin, BIN_FOLDER] : [FileMoves.recycle, 'the Recycle Bin'];
+    await this.queued(async (folder) => {
       const targets = ids.flatMap((id) => this.photos.get(id) ?? []);
       if (targets.length === 0) return;
-      await this.move(folder, targets, FileMoves.recycle, {
-        what: 'Move to the Recycle Bin',
-        done: (n) => `Moved ${photos(n)} to the Recycle Bin`,
-        some: (n) => `Moved ${n} to the Recycle Bin`,
+      refused = await this.move(folder, targets, how, {
+        what: `Move to ${name}`,
+        done: (n) => `Moved ${photos(n)} to ${name}`,
+        some: (n) => `Moved ${n} to ${name}`,
       });
     });
+    return refused;
   }
 
   private async move(
     folder: string, targets: readonly BrowsePhoto[],
     how: (host: FileHost, folder: string, photos: readonly PhotoFiles[]) => Promise<MoveResult>,
     say: { what: string; done(n: number): string; some(n: number): string },
-  ): Promise<void> {
+  ): Promise<readonly RefusedPhoto[]> {
     await this.finishWrites();
     const files = targets.map(({ id, group }) => ({ stem: group.stem, main: id, others: [...group.companions, ...this.sidecarsOf(id)] }));
     // Before and after: the watcher may tell of the first files while the last ones move.
     this.noteOwn(folder, [BIN_FOLDER, ...files.flatMap((f) => [f.main, ...f.others])]);
-    const { moved, errors } = await how(this.host, folder, files).catch((e: unknown): MoveResult => ({ moved: [], errors: files.map(() => e) }));
+    const { moved, refused } = await how(this.host, folder, files)
+      .catch((error: unknown): MoveResult => ({ moved: [], refused: files.map(({ main }) => ({ main, error })) }));
     if (moved.length > 0) this.push({ kind: 'moves', photos: moved, what: say.what });
-    const message = errors.length === 0 ? say.done(moved.length)
-      : moved.length === 0 ? `${photos(errors.length)} ${refusal(errors)}` : `${say.some(moved.length)}; ${errors.length} ${refusal(errors)}`;
+    const count = refused.length;
+    const message = count === 0 ? say.done(moved.length)
+      : moved.length === 0 ? `${photos(count)} ${refusal(refused)}` : `${say.some(moved.length)}; ${count} ${refusal(refused)}`;
     await this.moved(folder, moved, message);
+    return refused;
   }
 
   private async moved(folder: string, photos: readonly MovedPhoto[], message: string): Promise<void> {
@@ -503,8 +515,8 @@ export class CullingStore extends Observable {
 }
 
 /** That they couldn't be moved, with the reason where there is something to do about it. */
-function refusal(errors: readonly unknown[]): string {
-  const codes = new Set(errors.map((e) => (e instanceof HostError ? e.code : null)));
+function refusal(refused: readonly RefusedPhoto[]): string {
+  const codes = new Set(refused.map(({ error }) => (error instanceof HostError ? error.code : null)));
   const why = codes.has('noRecycleBin') ? ': there is no Recycle Bin here, and deleting would be for good'
     : codes.has('busy') ? ': open in another program'
       : codes.has('denied') ? ': no permission' : '';

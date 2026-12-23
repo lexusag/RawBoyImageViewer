@@ -21,8 +21,13 @@ export interface MovedPhoto {
 
 export interface MoveResult {
   readonly moved: MovedPhoto[];
-  /** Why photos stayed where they were, one for each. */
-  readonly errors: unknown[];
+  readonly refused: RefusedPhoto[];
+}
+
+/** A photo that stayed where it was, by its main file, and why. */
+export interface RefusedPhoto {
+  readonly main: string;
+  readonly error: unknown;
 }
 
 const isMissing = (e: unknown) => e instanceof HostError && e.code === 'notFound';
@@ -59,7 +64,7 @@ export const FileMoves = {
   async toBin(host: FileHost, folder: string, photos: readonly PhotoFiles[]): Promise<MoveResult> {
     const { join } = host.paths;
     const bin = join(folder, BIN_FOLDER);
-    const result: MoveResult = { moved: [], errors: [] };
+    const result: MoveResult = { moved: [], refused: [] };
     await host.mkdir(bin);
     const taken = await namesIn(host, bin);
     for (const { stem, main, others } of photos) {
@@ -79,14 +84,14 @@ export const FileMoves = {
         result.moved.push({ stem, moves });
       } catch (e) {
         for (const move of moves) await back(host, move).catch(() => {});
-        result.errors.push(e);
+        result.refused.push({ main, error: e });
       }
     }
     return result;
   },
 
   async recycle(host: FileHost, folder: string, photos: readonly PhotoFiles[]): Promise<MoveResult> {
-    const result: MoveResult = { moved: [], errors: [] };
+    const result: MoveResult = { moved: [], refused: [] };
     // All at once: the system's bin takes much longer for one after another.
     const { recycled, failed } = await host.recycle(
       photos.flatMap(({ main, others }) => [main, ...others].map((name) => host.paths.join(folder, name))),
@@ -102,7 +107,7 @@ export const FileMoves = {
       const refused = paths.find((path, i) => errors.has(path) && (i === 0 || !isMissing(errors.get(path))));
       if (refused !== undefined) {
         for (const move of moves) await back(host, move).catch(() => {});
-        result.errors.push(errors.get(refused));
+        result.refused.push({ main, error: errors.get(refused) });
       } else {
         result.moved.push({ stem, moves });
       }

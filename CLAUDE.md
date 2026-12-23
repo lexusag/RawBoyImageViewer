@@ -164,7 +164,8 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
       - What a read says is taken only when nothing changed the photo since it started (`newest`), and never over what is still unwritten.
       - `isOwnChange` goes by path, for 2 s after each write and move. A new sidecar may be missing in a listing that began before it (`made`).
       - An online-only file isn't read for its orientation: a guess until the photo is turned.
-      - Moves to the Recycle Bin go through `AppModel.recycle`, which asks (`question`, shown by `RecycleDialog`; all keys rest meanwhile).
+      - Moves to the Recycle Bin go through `AppModel.recycle`, which asks (`question`, shown by `RecycleDialog`; all keys rest meanwhile)
+        and tells what couldn't be moved. Where there is no Recycle Bin (`noRecycleBin`) it offers the folder's `_bin` instead.
     - The clipping warning is a shader over the photo's texels (`CLIPPING`), so a single clipped pixel still tints a photo at fit; the histogram is
       counted from the preview (`imageHistogram`).
     - Not there yet: crop, compare, slideshow, the other file actions, videos, dragging, Help.
