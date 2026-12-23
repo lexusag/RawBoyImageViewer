@@ -74,7 +74,10 @@ class Page {
   }
 
   async press(code, windowsVirtualKeyCode, key = code) {
-    for (const type of ['rawKeyDown', 'keyUp']) await this.send('Input.dispatchKeyEvent', { type, code, key, windowsVirtualKeyCode });
+    const which = { code, key, windowsVirtualKeyCode };
+    // Buttons are pressed by the character that Enter types.
+    await this.send('Input.dispatchKeyEvent', { type: 'keyDown', ...which, ...(code === 'Enter' && { text: '\r' }) });
+    await this.send('Input.dispatchKeyEvent', { type: 'keyUp', ...which });
   }
 
   /** What a screen reader is told of: "role: name". */
@@ -93,7 +96,7 @@ try {
     return found && Page.at(found.webSocketDebuggerUrl);
   });
   const says = (text) => async () => (await page.spoken()).find((line) => line.includes(text));
-  const rating = (name) => () => existsSync(join(folder, name)) && /xmp:Rating\W+(-?\d)/.exec(readFileSync(join(folder, name), 'utf8'))?.[1];
+  const rating = (name) => () => existsSync(join(folder, name)) && /xmp:Rating[^-\d]+(-?\d)/.exec(readFileSync(join(folder, name), 'utf8'))?.[1];
 
   await until('the photo from the command line is in the viewer', says('image: a.png, 1 of 3'));
   await page.press('Digit4', 0x34, '4');
