@@ -350,12 +350,12 @@ const CSS = `
 
 .rbv-menus { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
 .rbv-menu {
-  position: absolute; min-width: 200px; max-width: 320px; padding: 4px; border: 1px solid var(--rbv-hairline);
+  position: absolute; width: max-content; min-width: 200px; max-width: 320px; padding: 4px; border: 1px solid var(--rbv-hairline);
   border-radius: var(--rbv-radius-control); background: var(--rbv-graphite-surface); pointer-events: auto;
 }
 .rbv-menu:focus { outline: none; }
 .rbv-menu button { display: block; width: 100%; padding: 5px 10px; text-align: left; border-radius: var(--rbv-radius-chip); }
-.rbv-menu button:hover, .rbv-menu button:focus { background: var(--rbv-graphite-raised); outline: none; }
+.rbv-menu button:hover, .rbv-menu button:focus, .rbv-menu button[aria-expanded=true] { background: var(--rbv-graphite-raised); outline: none; }
 .rbv-root .rbv-menu button[aria-haspopup] { display: flex; justify-content: space-between; align-items: center; }
 .rbv-menu hr { margin: 4px 6px; border: 0; border-top: 1px solid var(--rbv-hairline); }
 

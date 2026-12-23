@@ -200,10 +200,52 @@ test('menus go on to the programs a photo opens with', async () => {
   await act(async () => void cell.querySelector('.rbv-picture')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 500, clientY: 100 })));
   await act(async () => [...page.querySelectorAll<HTMLElement>('[role=menuitem]')].find((i) => i.textContent === 'Open with')!.click());
   await settle();
-  expect([...page.querySelectorAll('[role=menuitem]')].map((i) => i.textContent)).toEqual(['Paint', 'Another Program…']);
+  const [menu, programs] = [...page.querySelectorAll<HTMLElement>('[role=menu]')];
+  expect([...programs.querySelectorAll('[role=menuitem]')].map((i) => i.textContent)).toEqual(['Paint', 'Another Program…']);
+  // Beside the first menu, which stays, and level with its line.
+  expect(menu.textContent).toContain('Rename…');
+  expect(programs.getBoundingClientRect().left).toBeCloseTo(menu.getBoundingClientRect().right - 4, 0);
+  const line = [...menu.querySelectorAll('button')].find((b) => b.textContent === 'Open with')!;
+  expect(programs.querySelector('button')!.getBoundingClientRect().top).toBeCloseTo(line.getBoundingClientRect().top, 0);
   await press('Paint');
   await settle();
   expect(shell.opened).toEqual([{ paths: [`${FOLDER}\\a.jpg`], app: 'paint' }]);
+});
+
+test('a menu opens another one beside it when the pointer rests, and the arrow keys go there and back', async () => {
+  shell.apps = [{ id: 'paint', name: 'Paint' }];
+  const menus = () => [...page.querySelectorAll<HTMLElement>('[role=menu]')];
+  const line = (label: string) => [...page.querySelectorAll<HTMLElement>('[role=menuitem]')].find((i) => i.textContent === label)!;
+  const enter = (label: string) => act(async () => void line(label).dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })));
+  const cell = [...page.querySelectorAll<HTMLElement>('.rbv-cell')].find((c) => c.textContent!.includes('a.jpg'))!;
+  await act(async () => void cell.querySelector('.rbv-picture')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 1190, clientY: 100 })));
+  await enter('Open with');
+  expect(menus()).toHaveLength(1);
+  await settle(300);
+  expect(menus()).toHaveLength(2);
+  // At the right edge there is only room on the left.
+  expect(menus()[1].getBoundingClientRect().right).toBeCloseTo(menus()[0].getBoundingClientRect().left + 4, 0);
+  // Across other lines, but not for long.
+  await enter('Compare');
+  await settle(50);
+  await enter('Paint');
+  await settle(300);
+  expect(menus()).toHaveLength(2);
+  await enter('Compare');
+  await settle(300);
+  expect(menus()).toHaveLength(1);
+
+  line('Open with').focus();
+  await key('ArrowRight');
+  expect(document.activeElement).toBe(line('Paint'));
+  await key('ArrowLeft');
+  expect(menus()).toHaveLength(1);
+  expect(document.activeElement).toBe(line('Open with'));
+  await key('ArrowRight');
+  await key('Escape');
+  expect(menus()).toHaveLength(1);
+  await key('Escape');
+  expect(menus()).toHaveLength(0);
 });
 
 test('the crop tool saves a copy beside the photo, which stays as it is', async () => {
