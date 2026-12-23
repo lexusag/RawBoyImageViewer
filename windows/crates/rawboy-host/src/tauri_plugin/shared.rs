@@ -110,6 +110,12 @@ impl<R: Runtime> SharedBytes<R> {
     }
 }
 
+impl<R: Runtime> AsMut<[u8]> for SharedBytes<R> {
+    fn as_mut(&mut self) -> &mut [u8] {
+        self.bytes_mut()
+    }
+}
+
 impl<R: Runtime> Drop for SharedBytes<R> {
     fn drop(&mut self) {
         let id = self.id;

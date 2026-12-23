@@ -38,8 +38,8 @@ fn main() {
     }
 
     std::thread::spawn(|| {
-        std::thread::sleep(Duration::from_secs(120));
-        println!("The page didn't finish, or the window didn't close, in two minutes.");
+        std::thread::sleep(Duration::from_secs(240));
+        println!("The page didn't finish, or the window didn't close, in four minutes.");
         std::process::exit(1);
     });
     rawboy_shell::add(Builder::default())

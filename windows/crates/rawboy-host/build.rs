@@ -17,6 +17,12 @@ fn main() {
         "places",
         "reveal",
         "cache_folder",
+        "decode_picture",
+        "cached_thumbnail",
+        "make_thumbnail",
+        "thumbnail_cache_size",
+        "limit_thumbnail_cache",
+        "clear_thumbnail_cache",
     ])
     .build();
 }

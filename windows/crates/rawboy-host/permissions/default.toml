@@ -1,5 +1,5 @@
 [default]
-description = "Everything `FileHost` needs: reading, writing, moving, recycling and watching files the user can reach."
+description = "Everything `FileHost` needs: reading, writing, moving, recycling and watching files the user can reach, and showing photos."
 permissions = [
     "allow-list-folder",
     "allow-stat",
@@ -16,4 +16,10 @@ permissions = [
     "allow-places",
     "allow-reveal",
     "allow-cache-folder",
+    "allow-decode-picture",
+    "allow-cached-thumbnail",
+    "allow-make-thumbnail",
+    "allow-thumbnail-cache-size",
+    "allow-limit-thumbnail-cache",
+    "allow-clear-thumbnail-cache",
 ]

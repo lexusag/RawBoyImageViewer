@@ -13,6 +13,7 @@
     "./host": "./dist/host/index.js",
     "./host/contract": "./dist/host/contract.js",
     "./host-tauri": "./dist/host-tauri/index.js",
+    "./imaging": "./dist/imaging/index.js",
     "./kit": "./dist/kit/index.js"
   },
   "scripts": {

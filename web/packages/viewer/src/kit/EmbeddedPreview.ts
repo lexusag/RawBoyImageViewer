@@ -268,6 +268,11 @@ async function jpegInfo(source: ByteSource, offset: number, length: number): Pro
   return null;
 }
 
+/** The EXIF orientation of the JPEG that is all of [source], 0 if it has none or isn't a JPEG. */
+async function jpegOrientation(source: ByteSource): Promise<number> {
+  return (await jpegInfo(source, 0, source.size))?.orientation ?? 0;
+}
+
 /** IFD0's Orientation in the TIFF bytes [b] (an EXIF payload), 0 if absent. */
 function tiffOrientation(b: Uint8Array): number {
   if (b.length < 8 || !isTiff(b)) return 0;
@@ -359,4 +364,4 @@ function withOrientation(bytes: Uint8Array, orientation: number): Bytes {
  * Only baseline/progressive JPEGs count (raws keep their sensor data as lossless JPEG too); the largest wins. DNG 1.7's JPEG
  * XL previews are not looked for: the host's raw decoder gives those.
  */
-export const EmbeddedPreviews = { find, jpeg, isTiff, boxes, tiffOrientation, scanForJpegs, withOrientation };
+export const EmbeddedPreviews = { find, jpeg, isTiff, boxes, jpegOrientation, tiffOrientation, scanForJpegs, withOrientation };

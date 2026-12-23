@@ -1,12 +1,15 @@
 import { invoke } from '@tauri-apps/api/core';
 import { expect, test } from 'vitest';
-import { SharedBuffers, TauriFileHost, TauriShellHost, type SharedRef } from '../../src/host-tauri/index.ts';
+import { SharedBuffers, TauriFileHost, TauriPictures, TauriShellHost, type SharedRef } from '../../src/host-tauri/index.ts';
 import { fileHostContract } from '../../src/host/contract.ts';
+import { ImageStore, ThumbnailStore, type PictureRequest } from '../../src/imaging/index.ts';
+import { EmbeddedPreviews } from '../../src/kit/index.ts';
 import { runAll } from './tinyVitest.ts';
 
 const host = new TauriFileHost();
 const shell = new TauriShellHost();
 const shared = new SharedBuffers();
+const pictures = new TauriPictures(shared);
 const newFolder = () => invoke<string>('test_folder');
 
 fileHostContract('TauriFileHost', async () => ({ host, folder: await newFolder() }));
@@ -98,6 +101,110 @@ test('shared memory is given back', async () => {
   }
   await report(`     60 times 64 MB without release: up to ${Math.round(most)} MB more in use, ${Math.round(await more())} at the end`);
   await expect(share(0)).rejects.toMatchObject({ code: 'invalid' });
+});
+
+/** What [paint] draws, as a JPEG. */
+async function jpeg(width: number, height: number, paint: (context: OffscreenCanvasRenderingContext2D) => void, colorSpace: PredefinedColorSpace = 'srgb') {
+  const canvas = new OffscreenCanvas(width, height);
+  paint(canvas.getContext('2d', { colorSpace })!);
+  return new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.95 })).arrayBuffer());
+}
+
+/** The colour at [x], [y] (fractions) of the photo at [path], and the picture's sizes. */
+async function decoded(path: string, request: PictureRequest, x: number, y: number) {
+  const picture = await pictures.decode(path, request);
+  const { width, height, fullWidth, fullHeight } = picture;
+  const at = (Math.floor(y * height) * width + Math.floor(x * width)) * 4;
+  const colour = [...(picture.pixels as Uint8Array).subarray(at, at + 4)];
+  picture.release();
+  return { size: [width, height, fullWidth, fullHeight], colour };
+}
+const alike = (a: number[], b: number[], most: number) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= most);
+
+test("Windows' codecs decode a photo upright, small and in sRGB", async () => {
+  const path = host.paths.join(await newFolder(), 'Київ 1.jpg');
+  // Red in the top left corner, on grey.
+  const bytes = await jpeg(1200, 800, (c) => {
+    c.fillStyle = 'rgb(100 100 100)';
+    c.fillRect(0, 0, 1200, 800);
+    c.fillStyle = 'rgb(200 30 30)';
+    c.fillRect(0, 0, 600, 400);
+  });
+  await host.writeFileAtomic(path, EmbeddedPreviews.withOrientation(bytes, 6));
+  const own = await decoded(path, { maxPixels: 300 }, 0.75, 0.25);
+  expect(own.size).toEqual([200, 300, 800, 1200]);
+  expect(alike(own.colour, [200, 30, 30, 255], 6)).toBe(true);
+  const asStored = await decoded(path, { orientation: 1 }, 0.25, 0.25);
+  expect(asStored.size).toEqual([1200, 800, 1200, 800]);
+  expect(alike(asStored.colour, [200, 30, 30, 255], 6)).toBe(true);
+
+  // The same colour, written in Display P3's numbers.
+  const p3 = await jpeg(64, 64, (c) => {
+    c.fillStyle = 'rgb(200 80 60)';
+    c.fillRect(0, 0, 64, 64);
+  }, 'display-p3');
+  await host.writeFileAtomic(path, p3);
+  const { colour } = await decoded(path, {}, 0.5, 0.5);
+  await report(`     rgb(200 80 60) from a Display P3 JPEG: ${colour.join(' ')}`);
+  expect(alike(colour, [200, 80, 60, 255], 6)).toBe(true);
+
+  await host.writeFileAtomic(path, new Uint8Array(100));
+  await expect(pictures.decode(path, {})).rejects.toMatchObject({ code: 'unsupported' });
+});
+
+test('a folder of 24 MP photos: previews, then thumbnails, then thumbnails from the disk', async () => {
+  const count = 50;
+  const folder = await newFolder();
+  // Leaves and grass are the hardest: noise in blocks of 4 pixels.
+  const noise = await jpeg(6000, 4000, (c) => {
+    const tile = new ImageData(256, 256);
+    let seed = 1;
+    for (let i = 0; i < 256 * 256; i++) {
+      seed = (seed * 48271) % 2147483647;
+      tile.data.set([seed & 255, (seed >> 8) & 255, (seed >> 16) & 255, 255], i * 4);
+    }
+    const small = new OffscreenCanvas(256, 256);
+    small.getContext('2d')!.putImageData(tile, 0, 0);
+    c.scale(4, 4);
+    c.fillStyle = c.createPattern(small, 'repeat')!;
+    c.fillRect(0, 0, 1500, 1000);
+  });
+  const paths = Array.from({ length: count }, (_, i) => host.paths.join(folder, `IMG_${i}.jpg`));
+  for (const path of paths) await host.writeFileAtomic(path, noise);
+  const time = async (what: string, work: () => Promise<unknown>) => {
+    const start = performance.now();
+    await work();
+    const ms = performance.now() - start;
+    await report(`     ${what}: ${Math.round(ms)} ms, ${(ms / count).toFixed(1)} each`);
+  };
+
+  const store = new ImageStore({ files: host, pictures }, { budget: 200_000_000, previewPixels: 2560 });
+  await time(`${count} previews of ${(noise.length / 1e6).toFixed(1)} MB, one after another`, () => store.prefetch(paths.map((path) => ({ path }))));
+  const last = store.cached(paths[count - 1], 'preview')!;
+  expect([last.width, last.height, last.isFullResolution, last.pixels instanceof Uint8Array && last.pixels.length]).toEqual([2560, 1707, false, 2560 * 1707 * 4]);
+  last.release();
+  store.clear();
+
+  await pictures.clearThumbnailCache();
+  const all = () => {
+    const thumbnails = new ThumbnailStore({ files: host, pictures });
+    return Promise.all(paths.map((path) => thumbnails.thumbnail({ path, size: noise.length, modified: 1, onlineOnly: false })));
+  };
+  await time(`${count} thumbnails made`, all);
+  expect((await pictures.thumbnailCacheSize()) > count * 1000).toBe(true);
+  let made: Awaited<ReturnType<typeof all>> = [];
+  await time(`${count} thumbnails from the disk`, async () => (made = await all()));
+  const image = new Image();
+  image.src = made[count - 1]!.url;
+  await image.decode();
+  expect([image.naturalWidth, image.naturalHeight]).toEqual([480, 320]);
+
+  await pictures.limitThumbnailCache(0);
+  expect(await pictures.thumbnailCacheSize()).toBe(0);
+  await pictures.limitThumbnailCache(1e9);
+  // Not every Windows makes its own (servers may not), so it is only told.
+  const own = await pictures.makeThumbnail(paths[0], '0123456789abcdef', { maxPixels: 480, system: true }).then((b) => `${b.size} bytes`, String);
+  await report(`     Windows' own thumbnail: ${own}`);
 });
 
 test('shows a file in Explorer', async () => {
