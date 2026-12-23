@@ -236,25 +236,6 @@ jobs:
           cargo build --locked -p rawboy-viewer
           node tools/smoke.mjs target/debug/rawboy-viewer.exe
 
-      # One file that runs as it is: to try a pull request on a Windows computer.
-      - name: Build RawBoy Viewer
-        run: cargo build --locked --release -p rawboy-viewer
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: rawboy-viewer-windows-x64
-          path: windows/target/release/rawboy-viewer.exe
-          if-no-files-found: error
-          retention-days: 14
-
-  windows-installer:
-    name: Windows installer
-    needs: changes
-    if: needs.changes.outputs.windows == 'true'
-    permissions:
-      contents: read
-    uses: ./.github/workflows/windows-installer.yml
-
   # actionlint over the workflows (the release workflow runs rarely, so its mistakes otherwise surface on release day),
   # with shellcheck at warning level for the run scripts.
   workflows:
@@ -275,7 +256,7 @@ jobs:
   # it checks changed, red when anything failed or was cancelled. Add new jobs to `needs`.
   ci-passed:
     name: CI passed
-    needs: [changes, lint, build, android, web, windows, windows-installer, workflows]
+    needs: [changes, lint, build, android, web, windows, workflows]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

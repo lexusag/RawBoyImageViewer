@@ -1,8 +1,16 @@
-# RawBoy Viewer for Windows with a release's version, only when asked for: a published release doesn't get it by itself.
+# RawBoy Viewer for Windows with a release's version. release.yml calls it for every release; by hand it rebuilds one.
 # See docs/releasing.md.
 name: Windows release
 
 on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      attach:
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
       tag:
