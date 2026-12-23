@@ -8,6 +8,7 @@ import { FilterBar, SelectionStatus } from './browser/FilterBar.tsx';
 import { PhotoGrid } from './browser/PhotoGrid.tsx';
 import { PhotoList } from './browser/PhotoList.tsx';
 import { PreviewPane } from './browser/PreviewPane.tsx';
+import { RecycleDialog } from './culling/RecycleDialog.tsx';
 import { Sidebar } from './browser/Sidebar.tsx';
 import { Toolbar } from './browser/Toolbar.tsx';
 import { useObserved } from './Observable.ts';
@@ -39,7 +40,8 @@ export function BrowserRoot({ app, isActive = true }: { app: AppModel; isActive?
   useEffect(() => {
     if (!isActive) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
+      // What is asked comes first.
+      if (e.defaultPrevented || app.question) return;
       if (app.viewer.isOpen) {
         if (!belongsTo(e) && viewerKey(app.viewer, e)) e.preventDefault();
         return;
@@ -58,6 +60,7 @@ export function BrowserRoot({ app, isActive = true }: { app: AppModel; isActive?
       <AppContext value={surroundings}>
         <MenuHost scale={scale}>{width > 0 && <Panes width={width} />}</MenuHost>
         <ViewerView />
+        <RecycleDialog />
       </AppContext>
     </div>
   );

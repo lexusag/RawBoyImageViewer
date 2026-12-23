@@ -14,7 +14,7 @@ type Loaded = { id: string; size: Size2D } | { id: string; error: string };
 export function PreviewPane({ width }: { width: number }) {
   const { app } = useApp();
   const photo = useObserved(app.browser).current;
-  const orientation = useObserved(app.sidecars).orientation(photo?.id ?? '');
+  const orientation = useObserved(app.culling).orientation(photo?.id ?? '');
   const canvas = useRef<HTMLCanvasElement>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const { id, path, modified, onlineOnly, type } = photo ?? {};

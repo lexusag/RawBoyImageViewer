@@ -4,7 +4,7 @@ import {
 } from '../../kit/index.ts';
 import { Observable } from '../Observable.ts';
 import { Keys, setting } from '../settings.ts';
-import type { Sidecars } from '../Sidecars.ts';
+import type { CullingStore } from '../culling/CullingStore.ts';
 import { FolderScanner, type BrowsePhoto } from './FolderScanner.ts';
 
 export type BrowserViewMode = 'grid' | 'list';
@@ -68,7 +68,7 @@ export class BrowserModel extends Observable {
   private places = new Map<string, number>();
 
   constructor(
-    private readonly host: FileHost, private readonly settings: SettingsStore, readonly sidecars: Sidecars,
+    private readonly host: FileHost, private readonly settings: SettingsStore, readonly culling: CullingStore,
   ) {
     super();
   }
@@ -199,7 +199,7 @@ export class BrowserModel extends Observable {
     };
     if (keepSelection) this.keepingSelection(apply);
     else apply();
-    void this.sidecars.load(folder, this.photos);
+    void this.culling.load(folder, this.photos);
     void this.readDates(generation);
     return true;
   }
@@ -274,7 +274,7 @@ export class BrowserModel extends Observable {
     const matches = (name: string) => name.toLowerCase().includes(needle);
     const { sort, host } = this;
     this.visible = this.photos
-      .filter((p) => matches(p.id) && FlagFilter.passes(this.flags, this.sidecars.rating(p.id), this.stars))
+      .filter((p) => matches(p.id) && FlagFilter.passes(this.flags, this.culling.rating(p.id), this.stars))
       .map((photo) => ({ photo, date: photo.date, name: photo.id }))
       .sort((a, b) => PhotoOrder.compare(sort, a, b))
       .map(({ photo }) => photo);

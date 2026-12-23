@@ -1,7 +1,8 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useApp } from '../AppContext.ts';
 import type { BrowsePhoto } from '../browser/FolderScanner.ts';
-import { PhotoThumbnail, RatingBadge, spokenRating, type PhotoLooks } from '../browser/pictures.tsx';
+import { PhotoThumbnail, RatingBadge, type PhotoLooks } from '../browser/pictures.tsx';
+import { spokenRating } from '../culling/describe.ts';
 import { useObserved } from '../Observable.ts';
 import { PanelHead } from './PanelHead.tsx';
 
@@ -43,7 +44,7 @@ export function FilmstripPanel() {
 
 function Strip({ photos, index }: { photos: readonly BrowsePhoto[]; index: number }) {
   const { app } = useApp();
-  const sidecars = useObserved(app.sidecars);
+  const culling = useObserved(app.culling);
   const element = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ left: 0, width: 0 });
   const measure = () => {
@@ -85,13 +86,13 @@ function Strip({ photos, index }: { photos: readonly BrowsePhoto[]; index: numbe
           const at = first + i;
           return (
             <div
-              key={photo.id} className={`rbv-picture${sidecars.rating(photo.id).flag === 'reject' ? ' rbv-rejected' : ''}`} role="option"
+              key={photo.id} className={`rbv-picture${culling.rating(photo.id).flag === 'reject' ? ' rbv-rejected' : ''}`} role="option"
               aria-selected={at === index} aria-setsize={photos.length} aria-posinset={at + 1} title={photo.id}
-              aria-label={[photo.id, spokenRating(sidecars.rating(photo.id))].filter(Boolean).join(', ')} style={{ left: PADDING + at * STEP }}
+              aria-label={[photo.id, spokenRating(culling.rating(photo.id))].filter(Boolean).join(', ')} style={{ left: PADDING + at * STEP }}
               onClick={() => app.viewer.handle({ kind: 'go', to: at })}
             >
               <Cell
-                photo={photo} rating={sidecars.rating(photo.id)} orientation={sidecars.orientation(photo.id)} crop={sidecars.crop(photo.id)}
+                photo={photo} rating={culling.rating(photo.id)} orientation={culling.orientation(photo.id)} crop={culling.crop(photo.id)}
               />
             </div>
           );

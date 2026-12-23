@@ -113,7 +113,7 @@ test('clicks select: alone, a range with Shift, more with Ctrl', async () => {
   await mouse('click', cell('IMG_004'), { shiftKey: true });
   await mouse('click', cell('IMG_007'), { ctrlKey: true });
   expect(selected()).toEqual(['IMG_002.jpg', 'IMG_003.jpg', 'IMG_004.jpg', 'IMG_007.jpg']);
-  expect(page.querySelector('[role=status]')!.textContent).toBe('4 files selected · 4 bytes');
+  expect(all('.rbv-bar[role=status]')[0].textContent).toBe('4 files selected · 4 bytes');
 });
 
 test.each([1, 1.5])('dragging over empty space selects what the rectangle touches, at interface size %d', async (scale) => {
@@ -166,4 +166,43 @@ test('the list shows the same photos in columns', async () => {
   expect(cell('IMG_000').textContent).toContain('JPG1 byte');
   await key('ArrowDown');
   expect(selected()).toEqual(['IMG_001.jpg']);
+});
+
+test('keys and the bar rate what is selected, and the bin takes the rejects shown', async () => {
+  await browse();
+  await mouse('click', cell('IMG_002'));
+  await mouse('click', cell('IMG_004'), { shiftKey: true });
+  await key('Digit3');
+  await key('KeyX');
+  expect(cell('IMG_003').querySelector('.rbv-reject')).not.toBeNull();
+  await key('KeyU');
+  await mouse('click', cell('IMG_003'));
+  const bar = page.querySelector<HTMLElement>('.rbv-cull-bar')!;
+  const button = (label: string) => [...bar.querySelectorAll<HTMLElement>('button')].find((b) => (b.ariaLabel ?? b.textContent)!.startsWith(label))!;
+  expect(button('3 stars').ariaPressed).toBe('true');
+  await mouse('click', button('Reject'));
+  expect(['IMG_002.jpg', 'IMG_003.jpg'].map((id) => app.culling.rating(id))).toEqual([{ stars: 3, flag: null }, { stars: 3, flag: 'reject' }]);
+  await mouse('click', button('Move rejects'));
+  await vi.waitFor(async () => {
+    await act(async () => {});
+    expect(bar.textContent).toContain('Moved 1 reject to _bin');
+    expect(button('Bin (1)')).toBeDefined();
+  });
+  expect(app.browser.photos).toHaveLength(499);
+  await key('KeyZ', { ctrlKey: true });
+  await vi.waitFor(() => expect(app.browser.photos).toHaveLength(500));
+});
+
+test('Delete is for selected photos only', async () => {
+  await browse();
+  await key('Delete');
+  expect(app.question).toBeNull();
+  await mouse('click', cell('IMG_002'));
+  await mouse('click', cell('IMG_003'), { ctrlKey: true });
+  await key('Delete');
+  expect(page.querySelector('dialog')!.textContent).toContain('Move 2 photos to the Recycle Bin?');
+  await key('Digit5');
+  expect(app.culling.rating('IMG_002.jpg').stars).toBe(0);
+  await act(async () => app.question!.answer(null));
+  expect(page.querySelector('dialog')).toBeNull();
 });

@@ -3,6 +3,7 @@ import { CropRect, PrefetchPlan, type PhotoFileType, type Size2D, type ViewerCom
 import type { AppModel } from '../AppModel.ts';
 import type { BrowsePhoto } from '../browser/FolderScanner.ts';
 import { Observable } from '../Observable.ts';
+import { ratingText } from '../culling/describe.ts';
 import { Keys, setting } from '../settings.ts';
 import { EdgePanels } from './EdgePanels.ts';
 import { PhotoZoom, ZOOM_STEP } from './PhotoZoom.ts';
@@ -42,6 +43,8 @@ export class ViewerSession extends Observable {
   /** Every pixel of [shown], once zooming in asked for it. */
   full: LoadedImage | null = null;
   isLoading = false;
+  /** Clipped highlights red and crushed shadows blue. */
+  showClipping = false;
   /** Why there is no picture. */
   error: string | null = null;
   flash: Flash = { id: 0, text: '' };
@@ -153,9 +156,9 @@ export class ViewerSession extends Observable {
   sidecarsChanged(): void {
     const { shown, current } = this;
     if (!this.isOpen || !shown || shown.photo.id !== current?.id) return;
-    const { sidecars } = this.app;
-    const crop = sidecars.crop(current.id) ?? CropRect.full;
-    if (shown.orientation !== sidecars.orientation(current.id)) this.showCurrent();
+    const { culling } = this.app;
+    const crop = culling.crop(current.id) ?? CropRect.full;
+    if (shown.orientation !== culling.orientation(current.id)) this.showCurrent();
     else if (JSON.stringify(shown.crop) !== JSON.stringify(crop)) {
       this.shown = { ...shown, crop };
       this.zoom.setPhoto(shown.preview.fullSize, crop);
@@ -171,6 +174,7 @@ export class ViewerSession extends Observable {
 
   handle(command: ViewerCommand): void {
     if (!this.isOpen) return;
+    const { culling } = this.app;
     switch (command.kind) {
       case 'next': return this.go(this.index + 1);
       case 'previous': return this.go(this.index - 1);
@@ -190,9 +194,49 @@ export class ViewerSession extends Observable {
       case 'revealFile': {
         const { files } = this.app.hosts;
         if (this.current && files.can.reveal) void files.reveal(this.current.path).catch(() => {});
+        return;
       }
-      // The rest comes with rating, cropping and the file actions (W4.7 to W4.10).
+      case 'toggleClipping': {
+        this.showClipping = !this.showClipping;
+        return this.say(this.showClipping ? 'Clipping shown (J)' : 'Clipping hidden (J)');
+      }
+      case 'setStars': return this.rate((ids) => culling.setStars(ids, command.stars));
+      case 'toggleFlag': return this.rate((ids) => culling.toggleFlag(ids, command.flag));
+      case 'unflag': return this.rate((ids) => culling.clearFlag(ids));
+      case 'rotate': return this.current ? void culling.rotate([this.current.id], command.clockwise) : undefined;
+      case 'undo': return void this.undo();
+      case 'moveToTrash': return void this.recycle();
+      // The rest comes with cropping and the file actions (W4.9, W4.10).
     }
+  }
+
+  /** Shows the photo called [id], if it is among them. */
+  goTo(id: string): void {
+    const at = this.photos.findIndex((p) => p.id === id);
+    if (at >= 0) this.go(at);
+  }
+
+  /** Rates the photo on screen, says so, and goes on to the next one when that is wanted. */
+  private rate(change: (ids: string[]) => void): void {
+    const { current, app } = this;
+    if (!current) return;
+    change([current.id]);
+    if (!this.isOpen) return;
+    this.say(ratingText(app.culling.rating(current.id)) || 'Not rated');
+    // A rating filter may have taken it out already, and shown the next one.
+    if (setting(app.hosts.settings, Keys.autoAdvance, true) && this.current?.id === current.id) this.go(this.index + 1);
+  }
+
+  private async undo(): Promise<void> {
+    const { culling } = this.app;
+    const { message } = culling;
+    if (!(await this.app.undo())) return this.say('Nothing to undo');
+    if (this.isOpen) this.say(culling.message !== null && culling.message !== message ? culling.message : 'Undone');
+  }
+
+  private async recycle(): Promise<void> {
+    const { current, app } = this;
+    if (current && (await app.recycle([current.id])) && this.isOpen && app.culling.message) this.say(app.culling.message);
   }
 
   private go(to: number): void {
@@ -242,8 +286,8 @@ export class ViewerSession extends Observable {
   }
 
   private async load(photo: BrowsePhoto, generation: number): Promise<void> {
-    const { images, sidecars } = this.app;
-    const orientation = sidecars.orientation(photo.id);
+    const { images, culling } = this.app;
+    const orientation = culling.orientation(photo.id);
     const kind = this.kind(photo, false);
     let preview = images.cached(photo.path, kind, orientation);
     if (!preview) {
@@ -262,7 +306,9 @@ export class ViewerSession extends Observable {
       }
       if (generation !== this.generation) return preview.release();
     }
-    this.show({ photo, preview, orientation, crop: sidecars.crop(photo.id) ?? CropRect.full });
+    this.show({ photo, preview, orientation, crop: culling.crop(photo.id) ?? CropRect.full });
+    // Its sidecar was read, or it was turned, while it loaded.
+    if (culling.orientation(photo.id) !== orientation) this.showCurrent();
   }
 
   /** Puts [next] on screen, or nothing, and frees what was there. */
@@ -281,7 +327,7 @@ export class ViewerSession extends Observable {
     const { photos, index, forward, app } = this;
     const order = PrefetchPlan.order({ current: index, count: photos.length, forward });
     const items = order.filter((i) => Math.abs(i - index) === 1 || !photos[i].onlineOnly).map((i) => photos[i]);
-    void app.images.prefetch(items.map(({ id, path }) => ({ path, orientation: app.sidecars.orientation(id) })), this.kind(photo, false));
+    void app.images.prefetch(items.map(({ id, path }) => ({ path, orientation: app.culling.orientation(id) })), this.kind(photo, false));
   }
 
   /** Zoomed in further than the preview has detail for. */

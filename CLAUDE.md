@@ -138,6 +138,8 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
     - Raws never go to Windows' codecs whole: the TIFF one takes many of them for their tiny first picture. They show their embedded JPEG, or
       what a `RawDeveloper` (the app's) gives.
     - An orientation passed along is always the photo's whole one (a sidecar's, or a raw's own), not a turn on top.
+    - `PhotoMetadata` (the panel's fields) and `FullMetadata` (every tag) read the headers themselves (`PhotoHeaders`: JPEG, TIFF and raws, PNG, WebP,
+      HEIC/AVIF), never the whole file. Makers' notes are only named.
     - `ThumbnailStore`'s key starts with a number: raise it when how thumbnails are made changes. There are no EXIF thumbnails (Mac trap below): a
       small decode is fast enough.
   - `src/ui/` (`@rawboy/viewer/ui`) is `ViewerUI` in React, as far as it is ported: `AppModel` (the app makes it from its hosts and
@@ -156,7 +158,16 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
       - The canvas is empty again after its frame: tests read it in a `requestAnimationFrame` after the viewer's own.
       - Mouse notches are `wheelDelta` in whole 120s, everything else is a touchpad.
       - Panels are plain React over the canvas; `EdgePanel` keeps their content only while they show.
-    - Not there yet: histogram and full metadata, rating, crop, compare, slideshow, file actions, videos, dragging, Help.
+    - `culling/` is `Culling/`. `CullingStore` knows ratings, turns and crops by photo id, writes them 0.4 s after a change through one
+      chain, and undoes them together with moves (`FileMoves`: a photo's files move together or not at all, under one suffix). `SidecarFiles`
+      reads and writes the XMP: one that isn't valid UTF-8 is never written over.
+      - What a read says is taken only when nothing changed the photo since it started (`newest`), and never over what is still unwritten.
+      - `isOwnChange` goes by path, for 2 s after each write and move. A new sidecar may be missing in a listing that began before it (`made`).
+      - An online-only file isn't read for its orientation: a guess until the photo is turned.
+      - Moves to the Recycle Bin go through `AppModel.recycle`, which asks (`question`, shown by `RecycleDialog`; all keys rest meanwhile).
+    - The clipping warning is a shader over the photo's texels (`CLIPPING`), so a single clipped pixel still tints a photo at fit; the histogram is
+      counted from the preview (`imageHistogram`).
+    - Not there yet: crop, compare, slideshow, the other file actions, videos, dragging, Help.
   - `story/` (`npm run story`): the screens in any browser over a disk in memory, with a folder of 5,000 photos; `#controls` shows the controls.
   - `app/`: the page of `windows/app`.
   - `contract.ts` (`@rawboy/viewer/host/contract`): the tests every `FileHost` must pass. A new rule for hosts goes there.
@@ -164,7 +175,7 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
     name, `PhotoGroups.group(names)`), with the Swift tests in `test/kit/`. A change to a Swift module needs the same change
     here. Pure: no DOM, Node, React or host (`tsconfig.kit.json`, part of `npm run check`). Tests read the Swift tests'
     `Fixtures` in place; `names.json` pins what Foundation gives the Mac app (name orders, file sizes). `FileLimits` has no
-    twin: Windows has no such limit.
+    twin: Windows has no such limit. `Ifd` (reading TIFF tags) has none in Swift, where ImageIO does it.
   - Releases: `release.yml`'s `web` job attaches the built package, `rawboy-viewer-<version>.tgz`, to each `v…` release, with the
     tag's version. RawBoy pins it (`web/viewer-source.sh` there), so a file that is out is never replaced.
 - `windows/` (Cargo workspace, MIT): the Rust side of the Windows port. `crates/rawboy-host` does for Windows what `FileHost`

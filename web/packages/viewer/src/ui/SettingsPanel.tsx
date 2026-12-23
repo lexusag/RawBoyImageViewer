@@ -12,6 +12,8 @@ export function SettingsPanel({ app }: { app: AppModel }) {
   const [, setScale] = useSetting<number>(settings, Keys.uiScale, 1);
   const [openLast, setOpenLast] = useSetting<boolean>(settings, Keys.openLastFolder, true);
   const [wheel, setWheel] = useSetting<string>(settings, Keys.wheel, 'navigate');
+  const [autoAdvance, setAutoAdvance] = useSetting<boolean>(settings, Keys.autoAdvance, true);
+  const [withoutAsking, setWithoutAsking] = useSetting<boolean>(settings, Keys.recycleWithoutAsking, false);
   const [chosenLimit, setLimit] = useSetting<number>(settings, Keys.cacheLimitMB, 0);
   const [cacheSize, setCacheSize] = useState<number | null>(null);
   const measure = () => void pictures.thumbnailCacheSize().then(setCacheSize, () => setCacheSize(null));
@@ -37,6 +39,12 @@ export function SettingsPanel({ app }: { app: AppModel }) {
           <option value="navigate">Changes photos (zooms once zoomed in)</option>
           <option value="zoom">Zooms</option>
         </select>
+      </Line>
+      <Line label="Go to the next photo after rating">
+        <input type="checkbox" checked={autoAdvance} onChange={(e) => setAutoAdvance(e.target.checked)} />
+      </Line>
+      <Line label="Ask before moving photos to the Recycle Bin">
+        <input type="checkbox" checked={!withoutAsking} onChange={(e) => setWithoutAsking(!e.target.checked)} />
       </Line>
       <Line label="Thumbnail cache limit">
         <select className="rbv-select" value={cacheLimitMB(settings)} onChange={(e) => setLimit(Number(e.target.value))}>

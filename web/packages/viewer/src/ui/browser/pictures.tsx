@@ -51,10 +51,3 @@ export function RatingBadge({ rating: { stars, flag } }: { rating: Rating }) {
     </span>
   );
 }
-
-/** "4 stars, picked" for screen readers. */
-export function spokenRating({ stars, flag }: Rating): string {
-  const parts = stars > 0 ? [`${stars} star${stars === 1 ? '' : 's'}`] : [];
-  if (flag !== null) parts.push(flag === 'pick' ? 'picked' : 'rejected');
-  return parts.join(', ');
-}

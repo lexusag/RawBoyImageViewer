@@ -5,6 +5,7 @@ import { LocalStorageSettings, MemoryFileHost } from '../../src/host/index.ts';
 import type { Picture, PictureRequest } from '../../src/imaging/index.ts';
 import { AppModel, BrowserRoot } from '../../src/ui/index.ts';
 import { FakePictures } from '../imaging/fakes.ts';
+import { exifSegment, exifTiff, jpegOf } from '../imaging/photoFiles.ts';
 
 const FOLDER = 'C:\\Photos';
 const COLOURS = [[200, 40, 40], [40, 180, 60], [50, 60, 210]];
@@ -192,4 +193,70 @@ test('the browser’s keys rest while the viewer is open', async () => {
   await key('Home');
   await key('ArrowLeft');
   expect(app.viewer.index).toBe(0);
+});
+
+const button = (within: HTMLElement, label: string) =>
+  [...within.querySelectorAll<HTMLButtonElement>('button')].find((b) => (b.ariaLabel ?? b.textContent)!.startsWith(label))!;
+const press = (element: HTMLElement) => act(async () => element.click());
+
+test('the details show the histogram, which marks what is clipped, and the rating', async () => {
+  COLOURS[1] = [255, 60, 60];
+  try {
+    await open('IMG_010');
+    await key('KeyI');
+    const histogram = button(panel('right'), 'Histogram');
+    expect(histogram.ariaLabel).toBe('Histogram, shadows clipped 0.0%, highlights clipped 100%');
+    await press(histogram);
+    expect(histogram.ariaPressed).toBe('true');
+    expect(await colour(500, 350)).toEqual([255, 0, 0]);
+    await key('KeyJ');
+    expect(await colour(500, 350)).toEqual([255, 60, 60]);
+  } finally {
+    COLOURS[1] = [40, 180, 60];
+  }
+  app.hosts.settings.set('culling.autoAdvance', false);
+  await press(button(panel('right'), '4 stars'));
+  await press(button(panel('right'), 'Pick'));
+  expect(app.culling.rating('IMG_010.jpg')).toEqual({ stars: 4, flag: 'pick' });
+  expect(panel('right').querySelectorAll('.rbv-star[data-lit=true]')).toHaveLength(4);
+  expect(canvas().ariaLabel).toContain('4 stars, picked');
+});
+
+test('every tag can be searched, and typing there isn’t rating', async () => {
+  const { files } = app.hosts;
+  await files.writeFileAtomic(`${FOLDER}\\IMG_000.jpg`, jpegOf(exifSegment(exifTiff({ 0x010f: 'Maker', 0x0110: 'Model 7' }))));
+  await act(async () => app.browser.reload());
+  await open('IMG_000');
+  await key('KeyI');
+  await until(() => expect(panel('right').textContent).toContain('Maker Model 7'));
+  expect(panel('right').textContent).toContain('Not recorded (manual or adapted lens)');
+  await press(button(panel('right'), 'Show all metadata'));
+  await until(() => expect(panel('right').querySelector('.rbv-tags')).not.toBeNull());
+  const search = panel('right').querySelector<HTMLInputElement>('.rbv-tags input')!;
+  search.focus();
+  await key('Digit5');
+  expect(app.culling.rating('IMG_000.jpg').stars).toBe(0);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'zebra');
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(panel('right').textContent).toContain('No tag has “zebra” in its name or value.');
+});
+
+test('Delete asks first; Esc leaves the photo, Enter moves it, Ctrl+Z gets it back', async () => {
+  await open('IMG_010');
+  await key('Delete');
+  const dialog = find<HTMLDialogElement>('dialog')!;
+  expect(dialog.textContent).toContain('Move 1 photo to the Recycle Bin?');
+  await key('ArrowRight');
+  expect(app.viewer.index).toBe(10);
+  await act(async () => void dialog.dispatchEvent(new Event('cancel', { cancelable: true })));
+  expect([find('dialog'), document.activeElement]).toEqual([null, find('.rbv-viewer')]);
+  await key('Delete');
+  expect(document.activeElement!.textContent).toBe('Move to Recycle Bin');
+  await press(document.activeElement as HTMLElement);
+  await until(() => expect(app.viewer.current!.id).toBe('IMG_011.jpg'));
+  expect(app.viewer.photos).toHaveLength(39);
+  await key('KeyZ', { ctrlKey: true });
+  await until(() => expect(app.viewer.photos).toHaveLength(40));
 });

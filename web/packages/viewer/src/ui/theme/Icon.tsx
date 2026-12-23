@@ -1,6 +1,7 @@
 /** 16 × 16, drawn with a line 1.5 wide. */
 const PATHS = {
   arrowUp: 'M8 13V3M4 7l4-4 4 4',
+  bin: 'M3 4.5h10M6 4.5v-2h4v2M4.2 4.5l.6 9h6.4l.6-9M6.8 7v4M9.2 7v4',
   check: 'M2.5 2.5h11v11h-11zM5 8l2 2 4-4',
   chevron: 'M6 4l4 4-4 4',
   checkOff: 'M2.5 2.5h11v11h-11z',
@@ -23,10 +24,15 @@ const PATHS = {
   picture: 'M2 3h12v10H2zM2 11l3.5-3.5 3 3 2-2L14 12M10.5 6h.5',
   pin: 'M5.5 2.5h5M6.5 2.5V7l-2 2.5h7l-2-2.5V2.5M8 9.5V14',
   preview: 'M2 3h12v10H2zM10 3v10',
+  rotateLeft: 'M3 6.5h6a3.5 3.5 0 0 1 0 7H6M5.8 3.5L3 6.5l2.8 3',
+  rotateRight: 'M13 6.5H7a3.5 3.5 0 0 0 0 7h3M10.2 3.5L13 6.5l-2.8 3',
   search: 'M7 2.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9M10.3 10.3L14 14',
   shrink: 'M13.5 2.5l-4.5 4.5M9 3.5V7h3.5M2.5 13.5L7 9M7 12.5V9H3.5',
   star: 'M8 2l1.8 3.9 4.2.5-3.1 2.9.8 4.2L8 11.4l-3.7 2.1.8-4.2L2 6.4l4.2-.5z',
+  undo: 'M3.5 3v3.5H7M3.8 6.3A5 5 0 1 1 3 9',
+  unflag: 'M4 14V2.5h8l-2 3 2 3H4M2 2l12 12',
   upFolder: 'M13 13H6V3.5M2.5 7L6 3.5 9.5 7',
+  warning: 'M8 2.5L14.5 13.5h-13zM8 6.5v3.2M8 11.6v.1',
   window: 'M2 3h12v10H2zM2 5.8h12',
   zoomIn: 'M7 2.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9M10.3 10.3L14 14M5 7h4M7 5v4',
 } as const;

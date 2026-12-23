@@ -50,8 +50,8 @@ test('shows a folder, a RAW + JPEG pair once, and nothing else', async () => {
   expect(browser.selection.size).toBe(0);
   browser.showFolders = true;
   expect(names()).toEqual(['..', folderId('C:\\P\\Trip 9'), folderId('C:\\P\\Trip 10'), 'IMG_9.CR3', 'IMG_10.jpg']);
-  await expect.poll(() => app.sidecars.rating('IMG_9.CR3').stars).toBe(4);
-  expect(app.sidecars.has('IMG_10.jpg')).toBe(false);
+  await expect.poll(() => app.culling.rating('IMG_9.CR3').stars).toBe(4);
+  expect(app.culling.has('IMG_10.jpg')).toBe(false);
 });
 
 test('orders by the date shot once the dates are read, without reading what is online only', async () => {
@@ -139,7 +139,7 @@ test('filters by flag and stars', async () => {
   });
   browser.sort = 'name';
   await app.browse('C:\\P');
-  await expect.poll(() => app.sidecars.rating('3.jpg').flag).toBe('reject');
+  await expect.poll(() => app.culling.rating('3.jpg').flag).toBe('reject');
   browser.setRatingFilter('rejects', 0);
   expect(names()).toEqual(['3.jpg']);
   browser.setRatingFilter('all', 2);
@@ -147,7 +147,7 @@ test('filters by flag and stars', async () => {
   browser.select('2.jpg');
   // Another app takes its stars away: the next photo that is left is selected.
   await files.writeFileAtomic('C:\\P\\2.xmp', sidecar(0));
-  await app.sidecars.refresh(new Set(['2.xmp']));
+  await app.culling.refresh(new Set(['2.xmp']));
   expect([names(), selected()]).toEqual([['1.jpg'], ['1.jpg']]);
 });
 
@@ -192,7 +192,7 @@ test('follows changes made by other apps, and keeps the selection', async () => 
   await expect.poll(names).toEqual(['a.jpg', 'aa.jpg', 'c.jpg']);
   expect(selected()).toEqual(['c.jpg']);
   await files.writeFileAtomic('C:\\P\\c.xmp', sidecar(3));
-  await expect.poll(() => app.sidecars.rating('c.jpg').stars).toBe(3);
+  await expect.poll(() => app.culling.rating('c.jpg').stars).toBe(3);
 });
 
 test("a sidecar's turn, and RawBoy's on top of the file's own", async () => {
@@ -204,10 +204,10 @@ test("a sidecar's turn, and RawBoy's on top of the file's own", async () => {
     'c.jpg': jpeg(10, 10, { extra: exifApp1(6) }), 'c.xmp': develop({ cropLeft: -0.5 }),
   });
   await app.browse('C:\\P');
-  await expect.poll(() => app.sidecars.orientation('b.jpg')).toBe(8);
-  expect(app.sidecars.orientation('a.jpg')).toBe(3);
-  expect(app.sidecars.crop('a.jpg')).toEqual({ left: 0.25, top: 0, right: 1, bottom: 1 });
-  expect([app.sidecars.orientation('c.jpg'), app.sidecars.crop('c.jpg')]).toEqual([undefined, undefined]);
+  await expect.poll(() => app.culling.orientation('b.jpg')).toBe(8);
+  expect(app.culling.orientation('a.jpg')).toBe(3);
+  expect(app.culling.crop('a.jpg')).toEqual({ left: 0.25, top: 0, right: 1, bottom: 1 });
+  expect([app.culling.orientation('c.jpg'), app.culling.crop('c.jpg')]).toEqual([undefined, undefined]);
 });
 
 test('opening a photo opens its folder with the photo selected', async () => {

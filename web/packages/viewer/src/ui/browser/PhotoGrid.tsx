@@ -9,7 +9,8 @@ import { CellScroller } from './CellScroller.tsx';
 import type { BrowsePhoto } from './FolderScanner.ts';
 import { CellGrid } from './layout.ts';
 import { folderMenu, photoMenu } from './menus.ts';
-import { PhotoThumbnail, RatingBadge, spokenRating, type PhotoLooks } from './pictures.tsx';
+import { spokenRating } from '../culling/describe.ts';
+import { PhotoThumbnail, RatingBadge, type PhotoLooks } from './pictures.tsx';
 
 const GAP = 10;
 const PADDING = DesignTokens.spacing.md;
@@ -45,14 +46,14 @@ export function useEntryMenu(entry: GridEntry) {
 
 function Tile({ entry, size }: { entry: GridEntry; size: number }) {
   const { app } = useApp();
-  const sidecars = useObserved(app.sidecars);
+  const culling = useObserved(app.culling);
   const onContextMenu = useEntryMenu(entry);
   if (entry.kind === 'photo') {
     return (
       <div onContextMenu={onContextMenu}>
         <PhotoTile
-          photo={entry.photo} size={size} rating={sidecars.rating(entry.id)} orientation={sidecars.orientation(entry.id)}
-          crop={sidecars.crop(entry.id)} hasSidecar={sidecars.has(entry.id)}
+          photo={entry.photo} size={size} rating={culling.rating(entry.id)} orientation={culling.orientation(entry.id)}
+          crop={culling.crop(entry.id)} hasSidecar={culling.has(entry.id)}
         />
       </div>
     );

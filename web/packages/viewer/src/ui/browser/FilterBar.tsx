@@ -1,18 +1,26 @@
-import { FlagFilter, SelectionSummary } from '../../kit/index.ts';
+import { FlagFilter, Rating, SelectionSummary } from '../../kit/index.ts';
 import { useApp } from '../AppContext.ts';
 import { useObserved } from '../Observable.ts';
-import { Segmented } from '../theme/controls.tsx';
+import { Button, Segmented } from '../theme/controls.tsx';
+import { RatingControl } from '../culling/RatingControl.tsx';
+import { BIN_FOLDER } from './FolderScanner.ts';
 
 const TITLES: Record<FlagFilter, string> = { all: 'All', picks: 'Picks', unflagged: 'Unflagged', rejects: 'Rejects' };
 
-/** Under the grid: which photos it shows, by flag and stars. */
+/** Under the grid: the rating of what is selected, which photos show, by flag and stars, and the bin. */
 export function FilterBar() {
   const { app } = useApp();
   const browser = useObserved(app.browser);
-  const sidecars = useObserved(app.sidecars);
-  const counts = FlagFilter.counts(browser.photos.map((p) => sidecars.rating(p.id)));
+  const culling = useObserved(app.culling);
+  const targets = browser.targets.map((p) => p.id);
+  const counts = FlagFilter.counts(browser.photos.map((p) => culling.rating(p.id)));
   return (
-    <div className="rbv-bar rbv-row" style={{ height: 44, justifyContent: 'flex-end' }}>
+    <div className="rbv-bar rbv-row rbv-cull-bar">
+      <RatingControl
+        compact rating={targets.length === 1 ? culling.rating(targets[0]) : Rating.none} disabled={targets.length === 0}
+        onStars={(stars) => culling.setStars(targets, stars)} onFlag={(flag) => culling.toggleFlag(targets, flag)}
+      />
+      <span className="rbv-label rbv-ellipsis rbv-fill" role="status" title={culling.message ?? undefined}>{culling.message}</span>
       <Segmented
         label="Flags" options={FlagFilter.allCases.map((f) => [f, `${TITLES[f]} ${counts[f]}`] as const)} value={browser.flagFilter}
         onChange={(flags) => browser.setRatingFilter(flags, browser.minStars)}
@@ -23,6 +31,12 @@ export function FilterBar() {
       >
         {[0, 1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n === 0 ? 'Any stars' : `${'★'.repeat(n)} or more`}</option>)}
       </select>
+      <Button title={`Moves the rejects, their sidecars and JPEGs into the folder’s ${BIN_FOLDER}. Nothing is deleted.`} onClick={() => void culling.moveRejectsToBin(() => browser.visible)}>
+        Move rejects to {BIN_FOLDER}
+      </Button>
+      {culling.binCount > 0 && (
+        <Button title={`Moves everything in ${BIN_FOLDER} back into the folder`} onClick={() => void culling.restoreBin()}>Bin ({culling.binCount})</Button>
+      )}
     </div>
   );
 }

@@ -26,6 +26,10 @@ export const Keys = {
   realPreview: 'viewer.realPreview',
   uiScale: 'app.uiScale',
   cacheLimitMB: 'cache.limitMB',
+  autoAdvance: 'culling.autoAdvance',
+  /** The Recycle Bin of a synced folder was explained once. */
+  syncedBinExplained: 'culling.syncedTrashNoticeShown',
+  recycleWithoutAsking: 'culling.trashPhotosWithoutAsking',
 } as const;
 
 /** The choices for Interface size. */
