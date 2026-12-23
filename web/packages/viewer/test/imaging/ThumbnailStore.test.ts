@@ -60,16 +60,18 @@ test('takes the best picture there is', async () => {
 });
 
 test('a cell that leaves gives up its place; the newest goes first', async () => {
+  // One at a time: of two that start together, either may be the first to have its key hashed.
+  store = new ThumbnailStore(hosts, { atOnce: 1 });
   let go = () => {};
   hosts.pictures.hold = new Promise((resolve) => (go = resolve));
   const left = new AbortController();
   const all = ['1', '2', '3', '4', '5'].map((n) => store.thumbnail(photo(`C:\\${n}.jpg`), n === '4' ? left.signal : undefined));
-  await expect.poll(() => hosts.pictures.made.length).toBe(2);
+  await expect.poll(() => hosts.pictures.made.length).toBe(1);
   left.abort();
   expect(await all[3]).toBe(null);
   go();
   await Promise.all(all);
-  expect(hosts.pictures.made.map((m) => m.path.at(3))).toEqual(['1', '2', '5', '3']);
+  expect(hosts.pictures.made.map((m) => m.path.at(3))).toEqual(['1', '5', '3', '2']);
   // It comes back into view.
   expect(await store.thumbnail(photo('C:\\4.jpg'))).not.toBe(null);
 });
