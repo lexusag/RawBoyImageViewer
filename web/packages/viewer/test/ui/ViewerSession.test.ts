@@ -103,6 +103,43 @@ test('zooming in asks for every pixel once, and another photo lets go of them', 
   expect([app.viewer.full, zoom.isFit]).toEqual([null, true]);
 });
 
+test('raws that were stepped past are not developed any more, and only the next one ahead', async () => {
+  const names = ['1.dng', '2.dng', '3.dng', '4.dng', '5.dng'];
+  for (const name of names) await host.writeFileAtomic(path(name), new Uint8Array(64));
+  let running: { name: string; go: () => void }[] = [];
+  app.dispose();
+  const raws = {
+    develop: (at: string, request: object, signal?: AbortSignal) => new Promise<void>((resolve, reject) => {
+      const one = { name: host.paths.name(at), go: () => (over(), resolve()) };
+      const over = () => (running = running.filter((other) => other !== one));
+      running.push(one);
+      signal!.addEventListener('abort', () => (over(), reject(new Error('Stopped'))));
+    }).then(() => pictures.develop(at, request)),
+  };
+  app = new AppModel({ files: host, pictures, settings: settings(), raws });
+  app.browser.sort = 'name';
+  await app.browse(FOLDER);
+  const developing = async (...expected: string[]) => {
+    await vi.waitFor(() => expect(running.map(({ name }) => name)).toEqual(expected));
+  };
+  app.openPhoto('1.dng');
+  await developing('1.dng');
+  app.viewer.handle({ kind: 'next' });
+  await developing('2.dng');
+  running.at(-1)!.go();
+  await shows('2.dng');
+  await developing('3.dng');
+  // The one loaded ahead goes on when it is the next on screen.
+  app.viewer.handle({ kind: 'next' });
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  await developing('3.dng');
+  running.at(-1)!.go();
+  await shows('3.dng');
+  await developing('4.dng');
+  app.viewer.handle({ kind: 'dismiss' });
+  await developing();
+});
+
 test('a photo that can’t be shown says so, and the next one is there', async () => {
   pictures.fails = (at) => at === path('b.jpg');
   app.openPhoto('b.jpg');

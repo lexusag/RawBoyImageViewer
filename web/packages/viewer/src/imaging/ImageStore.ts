@@ -1,5 +1,5 @@
 import { LRUCache } from '../kit/index.ts';
-import { loadDeveloped, loadFullResolution, loadPreview, type ImagingHosts } from './ImageLoader.ts';
+import { loadDeveloped, loadFullResolution, loadPreview, type ImagingHosts, type LoadOptions } from './ImageLoader.ts';
 import { LoadedImage } from './LoadedImage.ts';
 import type { Picture } from './Pictures.ts';
 
@@ -10,12 +10,19 @@ export type ImageKind = 'preview' | 'full' | 'developed' | 'developedFull';
 export interface PrefetchItem {
   path: string;
   orientation?: number;
+  /** Left out: `preview`. */
+  kind?: ImageKind;
 }
 
 interface Load {
   path: string;
   /** How many wait for it. */
   callers: number;
+  /** How many of them still want it; it is stopped when nobody does. */
+  wanted: number;
+  readonly stop: AbortController;
+  /** It gives up on a raw that would have to be developed. */
+  readonly isLight: boolean;
   image: Promise<LoadedImage>;
 }
 
@@ -32,7 +39,7 @@ export const defaultBudget = (): number => {
 export class ImageStore {
   private readonly cache: LRUCache<string, LoadedImage>;
   private readonly inFlight = new Map<string, Load>();
-  private prefetching = 0;
+  private prefetching = new AbortController();
   private pixels: number;
 
   /** [previewPixels] is the long edge previews are decoded to: the screen's, in device pixels. */
@@ -58,20 +65,34 @@ export class ImageStore {
     return this.cache.value(keyOf(path, kind, orientation))?.retain() ?? null;
   }
 
-  /** The image, from memory or decoded now, turned to [orientation] when a sidecar sets one. Rejects with a `HostError`. */
-  image(path: string, kind: ImageKind, orientation?: number): Promise<LoadedImage> {
+  /**
+   * The image, from memory or decoded now, turned to [orientation] when a sidecar sets one. Rejects with a `HostError`. Abort
+   * [signal] when it isn't wanted any more: it rejects if that saves work, but may still come, to be released as always.
+   */
+  image(path: string, kind: ImageKind, orientation?: number, signal?: AbortSignal): Promise<LoadedImage> {
+    return this.request(path, kind, orientation, { signal });
+  }
+
+  private request(path: string, kind: ImageKind, orientation: number | undefined, { signal, mayDevelop = true }: LoadOptions): Promise<LoadedImage> {
     const key = keyOf(path, kind, orientation);
     const hit = this.cache.value(key);
     if (hit) return Promise.resolve(hit.retain());
     const running = this.inFlight.get(key);
     if (running) {
       running.callers++;
-      return running.image;
+      leaveWith(running, signal);
+      // It may end without a picture for reasons that aren't ours.
+      const isOurs = !running.stop.signal.aborted && (!running.isLight || !mayDevelop);
+      return isOurs ? running.image : running.image.catch(() => this.request(path, kind, orientation, { signal, mayDevelop }));
     }
+    const stop = new AbortController();
     const load: Load = {
       path,
       callers: 1,
-      image: this.load(path, kind, orientation).then((picture) => {
+      wanted: 0,
+      stop,
+      isLight: !mayDevelop,
+      image: this.load(path, kind, orientation, { signal: stop.signal, mayDevelop }).then((picture) => {
         // Everybody's hold at once, before anything can drop it from the cache again.
         const image = new LoadedImage(picture);
         for (let i = 0; i < load.callers; i++) image.retain();
@@ -83,6 +104,7 @@ export class ImageStore {
         throw error;
       }),
     };
+    leaveWith(load, signal);
     this.inFlight.set(key, load);
     return load.image;
   }
@@ -93,18 +115,22 @@ export class ImageStore {
     this.cache.removeWhere((key) => key.endsWith(`|${path}`));
   }
 
-  /** Loads [items] in order, one at a time, in place of any earlier prefetch. What can't be loaded is passed over. */
-  async prefetch(items: readonly PrefetchItem[], kind: ImageKind = 'preview'): Promise<void> {
-    const mine = ++this.prefetching;
-    for (const { path, orientation } of items) {
-      if (mine !== this.prefetching) return;
-      await this.image(path, kind, orientation).then((image) => image.release(), () => {});
+  /**
+   * Loads [items] in order, one at a time, in place of any earlier prefetch, which stops (none: only that). What can't be
+   * loaded is passed over. Only the first raw is developed if it has to be: more would keep the computer busy for many seconds.
+   */
+  async prefetch(items: readonly PrefetchItem[]): Promise<void> {
+    this.prefetching.abort();
+    const { signal } = (this.prefetching = new AbortController());
+    for (const [i, { path, orientation, kind = 'preview' }] of items.entries()) {
+      if (signal.aborted) return;
+      await this.request(path, kind, orientation, { signal, mayDevelop: i === 0 }).then((image) => image.release(), () => {});
     }
   }
 
   /** Frees everything. */
   clear(): void {
-    this.prefetching++;
+    this.prefetching.abort();
     this.inFlight.clear();
     this.cache.removeAll();
   }
@@ -114,15 +140,26 @@ export class ImageStore {
     return this.inFlight.get(key) === load && this.inFlight.delete(key);
   }
 
-  private load(path: string, kind: ImageKind, orientation?: number): Promise<Picture> {
+  private load(path: string, kind: ImageKind, orientation: number | undefined, options: LoadOptions): Promise<Picture> {
     const maxPixels = this.pixels;
     switch (kind) {
-      case 'preview': return loadPreview(this.hosts, path, { maxPixels, orientation });
-      case 'full': return loadFullResolution(this.hosts, path, orientation);
-      case 'developed': return loadDeveloped(this.hosts, path, { maxPixels, orientation });
-      case 'developedFull': return loadDeveloped(this.hosts, path, { orientation });
+      case 'preview': return loadPreview(this.hosts, path, { maxPixels, orientation }, options);
+      case 'full': return loadFullResolution(this.hosts, path, orientation, options);
+      case 'developed': return loadDeveloped(this.hosts, path, { maxPixels, orientation }, options);
+      case 'developedFull': return loadDeveloped(this.hosts, path, { orientation }, options);
     }
   }
+}
+
+/** Somebody wants [load] until [signal] is aborted. */
+function leaveWith(load: Load, signal: AbortSignal | undefined): void {
+  load.wanted++;
+  const leave = () => {
+    load.wanted--;
+    if (load.wanted === 0) load.stop.abort();
+  };
+  if (signal?.aborted) leave();
+  else signal?.addEventListener('abort', leave, { once: true });
 }
 
 /** The path is last: whatever it has in it, it can't be taken for the rest. */

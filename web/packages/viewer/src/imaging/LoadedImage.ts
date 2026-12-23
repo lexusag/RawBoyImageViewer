@@ -14,6 +14,8 @@ export class LoadedImage {
   readonly fullSize: Size2D;
   /** This has every pixel of the photo (1:1 shows real pixels, not an enlarged preview). */
   readonly isFullResolution: boolean;
+  /** `Picture.standsIn`. */
+  readonly standsIn: boolean;
   private holders = 0;
 
   constructor(private readonly picture: Picture) {
@@ -22,6 +24,7 @@ export class LoadedImage {
     this.pixels = picture.pixels;
     this.fullSize = { width: picture.fullWidth, height: picture.fullHeight };
     this.isFullResolution = Math.max(picture.width, picture.height) >= Math.max(picture.fullWidth, picture.fullHeight);
+    this.standsIn = picture.standsIn ?? false;
   }
 
   /** The bytes it takes. */

@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import { ImageStore, type PictureRequest } from '../../src/imaging/index.ts';
 import { memoryHosts, raf } from './fakes.ts';
 
@@ -85,6 +85,91 @@ test('loads ahead in order, one at a time, passing over failures; the next plan 
   go();
   await Promise.all([first, second]);
   expect(asked()).toEqual(['1', '2', '3', '1', '9']);
+});
+
+test('an image nobody wants any more is stopped, unless somebody else still does, and can be asked for again', async () => {
+  const signals: AbortSignal[] = [];
+  let go = () => {};
+  const held = new Promise<void>((resolve) => (go = resolve));
+  const raws = {
+    async develop(path: string, request: PictureRequest, signal?: AbortSignal) {
+      signals.push(signal!);
+      await held;
+      signal!.throwIfAborted();
+      return hosts.pictures.develop(path, request);
+    },
+  };
+  const store = new ImageStore({ ...hosts, raws });
+  const [first, second] = [new AbortController(), new AbortController()];
+  const a = store.image('C:\\a.dng', 'developed', 1, first.signal);
+  const b = store.image('C:\\a.dng', 'developed', 1, second.signal);
+  first.abort();
+  expect(signals.map((s) => s.aborted)).toEqual([false]);
+  second.abort();
+  expect(signals.map((s) => s.aborted)).toEqual([true]);
+  // Wanted again before it has stopped.
+  const again = store.image('C:\\a.dng', 'developed', 1);
+  go();
+  await expect(a).rejects.toThrow();
+  await expect(b).rejects.toThrow();
+  (await again).release();
+  expect(signals.map((s) => s.aborted)).toEqual([true, false]);
+  store.clear();
+  expect(hosts.pictures.alive).toBe(0);
+});
+
+test('ahead, only the first raw is developed; the others show what is inside them', async () => {
+  for (const name of ['1', '2', '3']) await hosts.files.writeFileAtomic(`C:\\${name}.dng`, new Uint8Array(64));
+  await hosts.files.writeFileAtomic('C:\\4.raf', raf(6000, 4000));
+  const store = new ImageStore({ ...hosts, raws: hosts.pictures });
+  const asked = () => hosts.pictures.asked.map((a) => [a.path.at(3), a.request.developed ?? false]);
+  const items = ['1.dng', '2.dng', '3.dng', '4.raf'].map((name) => ({ path: `C:\\${name}` }));
+  await store.prefetch(items);
+  expect(asked()).toEqual([['1', true], ['4', false]]);
+  await store.prefetch(items.map((item) => ({ ...item, kind: 'developed' as const })));
+  expect(asked().slice(2)).toEqual([['1', true]]);
+
+  // Asked for while it is passed over, it is developed all the same.
+  const ahead = store.prefetch(items.slice(1, 3).reverse());
+  await ahead;
+  const passing = store.prefetch(items.slice(0, 2));
+  await vi.waitFor(() => expect(store.cached('C:\\1.dng', 'preview')?.release()).toBe(undefined));
+  (await store.image('C:\\2.dng', 'preview')).release();
+  await passing;
+  expect(asked().at(-1)).toEqual(['2', true]);
+});
+
+test('a small JPEG of the camera stands in for a raw of known size, instead of developing it', async () => {
+  const { files, pictures } = hosts;
+  // IFD0: a 1616 × 1080 JPEG at 200 and the EXIF IFD, which says 6000 × 4000.
+  const file = (exif: boolean) => {
+    const bytes = new Uint8Array(400);
+    const view = new DataView(bytes.buffer);
+    const ifd = (at: number, entries: number[][]) => {
+      view.setUint16(at, entries.length, true);
+      entries.forEach(([tag, value], i) => {
+        view.setUint16(at + 2 + i * 12, tag, true);
+        view.setUint16(at + 4 + i * 12, 4, true);
+        view.setUint32(at + 6 + i * 12, 1, true);
+        view.setUint32(at + 10 + i * 12, value, true);
+      });
+    };
+    bytes.set([0x49, 0x49, 42, 0, 8]);
+    ifd(8, [[274, 8], [513, 200], [514, 150], ...(exif ? [[0x8769, 100]] : [])]);
+    ifd(100, [[0xa002, 6000], [0xa003, 4000]]);
+    bytes.set([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, 1080 >> 8, 1080 & 255, 1616 >> 8, 1616 & 255, 3], 200);
+    return bytes;
+  };
+  await files.writeFileAtomic('C:\\a.arw', file(true));
+  await files.writeFileAtomic('C:\\b.arw', file(false));
+  const store = new ImageStore({ ...hosts, raws: pictures });
+  const a = await store.image('C:\\a.arw', 'preview');
+  expect(pictures.asked.at(-1)!.request).toEqual({ part: { offset: 200, length: 150 }, maxPixels: 3840, orientation: 8 });
+  // Upright, as the picture is.
+  expect([a.standsIn, a.isFullResolution, a.fullSize]).toEqual([true, false, { width: 4000, height: 6000 }]);
+  // Zooming in would end at the JPEG's pixels.
+  expect((await store.image('C:\\b.arw', 'preview')).standsIn).toBe(false);
+  expect(pictures.asked.at(-1)!.request).toEqual({ developed: true, maxPixels: 3840 });
 });
 
 test("shows the camera's JPEG of a raw where it is large enough", async () => {

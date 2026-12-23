@@ -17,6 +17,8 @@ export interface Picture {
   readonly fullHeight: number;
   /** RGBA, 8 bits each, sRGB, premultiplied, without gaps between the rows; or something a canvas and WebGL take. */
   readonly pixels: Uint8Array<ArrayBuffer> | ImageBitmap;
+  /** The camera's own small picture of a raw, which stands in for it: too small for the screen, but quick and as the camera saw it. */
+  readonly standsIn?: boolean;
   release(): void;
 }
 
@@ -57,13 +59,16 @@ export interface PictureHost {
   clearThumbnailCache(): Promise<void>;
 }
 
-/** Develops raws, for hosts that can: every pixel of a raw, and raws without a large picture inside. */
+/**
+ * Develops raws, for hosts that can: every pixel of a raw, and raws without a large picture inside. It takes seconds and the
+ * whole processor, so once `signal` is aborted nobody wants the picture any more: it should reject rather than begin.
+ */
 export interface RawDeveloper {
   /** The raw as shot, with its longest edge at most [maxPixels], in [orientation] (left out: its own). */
-  develop(path: string, request: Omit<PictureRequest, 'part'>): Promise<Picture>;
+  develop(path: string, request: Omit<PictureRequest, 'part'>, signal?: AbortSignal): Promise<Picture>;
   /**
    * The same from a picture inside the raw that the host's codecs don't know (JPEG XL), when it has one larger than its
    * JPEG; null when it hasn't.
    */
-  preview?(path: string, request: Omit<PictureRequest, 'part'> & { maxPixels: number }): Promise<Picture | null>;
+  preview?(path: string, request: Omit<PictureRequest, 'part'> & { maxPixels: number }, signal?: AbortSignal): Promise<Picture | null>;
 }
