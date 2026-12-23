@@ -1,15 +1,20 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import type { Point2D, Rect2D } from '../../kit/index.ts';
 import { useApp } from '../AppContext.ts';
+import { dropsInto } from '../FileDrops.tsx';
 import { useObserved } from '../Observable.ts';
+import { useMenu } from '../theme/Menu.tsx';
 import type { GridEntry } from './BrowserModel.ts';
 import { CellGrid } from './layout.ts';
+import { emptyMenu } from './menus.ts';
 
 /** Pointer within this many pixels of the top or bottom edge scrolls during a marquee. */
 const EDGE = 40;
 /** Pixels per tick at the very edge. */
 const MAX_SPEED = 22;
 const TICK_MS = 1000 / 30;
+/** A press that goes this far takes the photo along, and isn't a click any more. */
+const DRAG_START = 6;
 
 interface Marquee {
   start: Point2D;
@@ -40,6 +45,8 @@ export function CellScroller({ label, grid: gridFor, cell }: {
   const [view, setView] = useState({ top: 0, width: 0, height: 0 });
   const [drawn, setDrawn] = useState<Rect2D | null>(null);
   const marquee = useRef<Marquee | null>(null);
+  const pressed = useRef<{ x: number; y: number } | null>(null);
+  const openMenu = useMenu();
   const { items } = browser;
   const grid = gridFor(view.width, items.length);
 
@@ -131,6 +138,7 @@ export function CellScroller({ label, grid: gridFor, cell }: {
           m.moved = true;
           update(m);
         }}
+        onContextMenu={(e) => e.target === e.currentTarget && openMenu(e, emptyMenu(app))}
         onPointerUp={end}
         onLostPointerCapture={end}
       >
@@ -143,6 +151,14 @@ export function CellScroller({ label, grid: gridFor, cell }: {
               style={{ width, height, transform: `translate(${x}px, ${y}px)` }}
               onClick={(e) => browser.click(entry.id, { toggle: e.ctrlKey || e.metaKey, shift: e.shiftKey })}
               onDoubleClick={() => app.activate(entry.id)}
+              onPointerDown={(e) => (pressed.current = e.button === 0 && e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null)}
+              onPointerMove={(e) => {
+                const from = pressed.current;
+                if (!from || (e.buttons & 1) === 0 || Math.hypot(e.clientX - from.x, e.clientY - from.y) < DRAG_START) return;
+                pressed.current = null;
+                app.actions.drag(entry);
+              }}
+              {...(entry.kind === 'photo' ? undefined : dropsInto(entry.path))}
             >
               {cell(entry, isSelected)}
             </div>

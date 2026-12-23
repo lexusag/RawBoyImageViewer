@@ -1,10 +1,15 @@
 [default]
-description = "Everything `ShellHost` needs: dialogs, the clipboard, the menu bar, the taskbar, full screen and quitting."
+description = "Everything `ShellHost` needs: dialogs, the clipboard, dragging, opening files with other programs, the menu bar, the taskbar, full screen and quitting."
 permissions = [
     "allow-connect",
     "allow-pick",
     "allow-open-external",
     "allow-copy-files",
+    "allow-files-on-clipboard",
+    "allow-open-files",
+    "allow-apps-for",
+    "allow-open-files-with",
+    "allow-drag-files",
     "allow-set-progress",
     "allow-notify",
     "allow-displays",

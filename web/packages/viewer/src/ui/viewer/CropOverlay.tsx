@@ -71,7 +71,7 @@ export function CropOverlay({ tool }: { tool: CropTool }) {
 
 /** Under the photo while it is cropped: the shape, turning, and what becomes of it. */
 export function CropBar({ tool }: { tool: CropTool }) {
-  const { viewer } = useApp().app;
+  const { viewer, actions } = useApp().app;
   const { aspect, portrait } = useObserved(tool);
   const hasSides = aspect !== 'free' && aspect !== '1:1';
   return (
@@ -87,6 +87,12 @@ export function CropBar({ tool }: { tool: CropTool }) {
       <IconButton icon="rotateLeft" label="Rotate left ([)" onClick={() => tool.turn(false)} />
       <IconButton icon="rotateRight" label="Rotate right (])" onClick={() => tool.turn(true)} />
       <Button onClick={() => tool.reset()}>Reset</Button>
+      {actions.canExport && (
+        <>
+          <Button title="A JPEG with _crop in its name, beside the photo. The photo stays as it is" onClick={() => viewer.exportCrop(true)}>Save copy</Button>
+          <Button onClick={() => viewer.exportCrop(false)}>Export…</Button>
+        </>
+      )}
       <Button title="Esc" onClick={() => viewer.cancelCrop()}>Cancel</Button>
       <Button primary title="Enter" onClick={() => void viewer.finishCrop()}>Done</Button>
     </div>

@@ -32,6 +32,16 @@ export const Keys = {
   /** The Recycle Bin of a synced folder was explained once. */
   syncedBinExplained: 'culling.syncedTrashNoticeShown',
   recycleWithoutAsking: 'culling.trashPhotosWithoutAsking',
+  /** JSON, as the presets */
+  exportOptions: 'export.options',
+  exportDestination: 'export.destination',
+  exportPresets: 'export.presets',
+  exportCustomLongEdge: 'export.customLongEdge',
+  /** Where Copy to and Move to went lately. */
+  recentDestinations: 'files.recentDestinations',
+  renameTemplate: 'rename.template',
+  renameStart: 'rename.start',
+  renamePresets: 'rename.presets',
 } as const;
 
 /** The choices for Interface size. */
@@ -45,6 +55,15 @@ const DEFAULT_CACHE_LIMIT = 1000;
 export function setting<T extends string | number | boolean>(store: SettingsStore, key: string, fallback: T): T {
   const value = store.get(key);
   return typeof value === typeof fallback ? (value as T) : fallback;
+}
+
+/** What [key] keeps as JSON; null while it is nothing readable. */
+export function savedJson(store: SettingsStore, key: string): unknown {
+  try {
+    return JSON.parse(store.string(key) ?? 'null');
+  } catch {
+    return null;
+  }
 }
 
 /** `@ViewerSetting`: the value of [key], kept up to date, and how to change it. */

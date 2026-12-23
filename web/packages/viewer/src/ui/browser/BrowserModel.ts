@@ -336,6 +336,16 @@ export class BrowserModel extends Observable {
     this.remember(Keys.favourites, RecentFolders.toggling(folder, this.favourites, this.host.paths.same));
   }
 
+  /** A folder has another path now: the lists it is in follow. */
+  folderMoved(from: string, to: string): void {
+    for (const key of [Keys.favourites, Keys.recent, Keys.pinnedRecent]) {
+      const listed = this.settings.strings(key) ?? [];
+      if (listed.some((path) => this.host.paths.same(path, from))) {
+        this.remember(key, listed.map((path) => (this.host.paths.same(path, from) ? to : path)));
+      }
+    }
+  }
+
   private remember(key: string, value: string | number | boolean | string[]): void {
     this.settings.set(key, value);
     this.changed();
@@ -382,6 +392,14 @@ export class BrowserModel extends Observable {
     }
     const first = hits.reduce<string | null>((a, b) => (a !== null && this.places.get(a)! < this.places.get(b)! ? a : b), null);
     this.setSelection({ selection, anchor: first ?? this.anchor });
+  }
+
+  /** Selects those of [ids] that are shown, and scrolls to the first; without any, everything stays as it is. */
+  selectAmong(ids: readonly string[]): void {
+    const shown = ids.filter((id) => this.places.has(id));
+    if (shown.length === 0) return;
+    this.scrollRequest++;
+    this.setSelection({ selection: new Set(shown), anchor: shown[0] });
   }
 
   /** Moves the selection by [step] places: ±1 along a row, ±columns between rows. */

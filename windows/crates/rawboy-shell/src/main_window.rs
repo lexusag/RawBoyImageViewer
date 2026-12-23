@@ -108,6 +108,7 @@ pub fn watch_displays<R: Runtime>(window: &Window<R>) {
             unsafe {
                 let _ = SetWindowSubclass(handle.get(), Some(hear_display_changes), 1, data);
             }
+            crate::drag::listen(handle.get());
         }
     });
 }

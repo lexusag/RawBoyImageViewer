@@ -46,6 +46,7 @@ const CSS = `
   background: var(--rbv-graphite-raised);
 }
 .rbv-button:active { opacity: 0.8; }
+.rbv-button:disabled { opacity: 0.4; }
 .rbv-button.rbv-primary { background: var(--rbv-safelight-amber); color: var(--rbv-amber-ink); border-color: transparent; }
 .rbv-root .rbv-select { padding: 3px 6px; font-size: var(--rbv-font-label); }
 .rbv-icon-button {
@@ -285,6 +286,59 @@ const CSS = `
 }
 .rbv-dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .rbv-dialog p { margin: var(--rbv-space-sm) 0; }
+.rbv-dialog > .rbv-title { margin-bottom: var(--rbv-space-md); }
+.rbv-dialog-end { margin-top: var(--rbv-space-lg); gap: var(--rbv-space-sm); }
+.rbv-field { display: flex; align-items: baseline; gap: var(--rbv-space-md); margin: var(--rbv-space-sm) 0; }
+.rbv-field > .rbv-label { width: 88px; flex: none; text-align: right; }
+.rbv-field > div { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--rbv-space-sm); }
+.rbv-dialog .rbv-select { max-width: 260px; }
+.rbv-dialog .rbv-button { padding-block: 4px; }
+.rbv-root .rbv-field-text {
+  min-width: 0; width: 100%; height: 26px; padding: 0 8px; border: 1px solid var(--rbv-hairline); border-radius: var(--rbv-radius-control);
+  background: var(--rbv-graphite-raised); outline: none; user-select: text; -webkit-user-select: text;
+}
+.rbv-field > div > .rbv-field-text { flex: 1; }
+.rbv-field > div > .rbv-field-text[style*=width] { flex: none; }
+.rbv-root .rbv-field-text:focus { border-color: var(--rbv-safelight-amber); }
+.rbv-check { display: flex; align-items: center; gap: var(--rbv-space-sm); }
+.rbv-check input { margin: 0; accent-color: var(--rbv-safelight-amber); }
+.rbv-keywords { display: flex; flex-wrap: wrap; gap: 4px; margin: var(--rbv-space-md) 0 0; }
+.rbv-keywords .rbv-button { padding: 2px 6px; font-size: var(--rbv-font-label); }
+.rbv-new-names {
+  max-height: 220px; margin: var(--rbv-space-md) 0 0; padding: var(--rbv-space-sm) var(--rbv-space-md); overflow-y: auto; list-style: none;
+  border: 1px solid var(--rbv-hairline); border-radius: var(--rbv-radius-control); font-size: var(--rbv-font-label); color: var(--rbv-ash-muted);
+}
+.rbv-new-names li { display: flex; gap: var(--rbv-space-sm); padding: 2px 0; content-visibility: auto; contain-intrinsic-height: 18px; }
+.rbv-new-names li > :first-child { width: 42%; flex: none; }
+.rbv-new-names b { color: var(--rbv-paper-white); font-weight: 400; }
+.rbv-collage { display: flex; gap: var(--rbv-space-lg); height: min(560px, calc(100vh - 220px)); }
+.rbv-collage-area {
+  position: relative; flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; border-radius: var(--rbv-radius-card);
+  background: var(--rbv-ink-black); touch-action: none;
+}
+.rbv-collage-area canvas { display: block; }
+.rbv-collage-area svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.rbv-collage-area rect { fill: none; stroke: var(--rbv-safelight-amber); stroke-width: 2; }
+.rbv-collage-area circle { fill: var(--rbv-safelight-amber); stroke: var(--rbv-amber-ink); }
+.rbv-collage-controls { width: 230px; flex: none; overflow-y: auto; }
+.rbv-collage-controls section { margin-bottom: var(--rbv-space-md); }
+.rbv-collage-controls section > :not(h2) { margin-top: var(--rbv-space-sm); }
+.rbv-collage-controls .rbv-heading { padding-inline: 0; }
+.rbv-collage-controls .rbv-slider { width: 100%; }
+.rbv-collage-controls .rbv-button { display: block; }
+.rbv-root .rbv-swatch { width: 22px; height: 22px; padding: 0; border: 1px solid var(--rbv-hairline); border-radius: 50%; }
+.rbv-root .rbv-swatch[aria-pressed=true] { border: 2px solid var(--rbv-safelight-amber); }
+.rbv-swatch::-webkit-color-swatch-wrapper { padding: 0; }
+.rbv-swatch::-webkit-color-swatch { border: 0; border-radius: 50%; }
+.rbv-progress { width: 120px; flex: none; accent-color: var(--rbv-safelight-amber); }
+.rbv-drop {
+  position: absolute; z-index: 20; display: flex; align-items: flex-end; justify-content: center; pointer-events: none;
+  border: 2px solid var(--rbv-safelight-amber); border-radius: var(--rbv-radius-control);
+}
+.rbv-drop span {
+  margin-bottom: -12px; padding: 2px 8px; border-radius: var(--rbv-radius-chip); background: var(--rbv-safelight-amber); color: var(--rbv-amber-ink);
+  font-size: var(--rbv-font-label); white-space: nowrap;
+}
 
 .rbv-menus { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
 .rbv-menu {
@@ -294,6 +348,7 @@ const CSS = `
 .rbv-menu:focus { outline: none; }
 .rbv-menu button { display: block; width: 100%; padding: 5px 10px; text-align: left; border-radius: var(--rbv-radius-chip); }
 .rbv-menu button:hover, .rbv-menu button:focus { background: var(--rbv-graphite-raised); outline: none; }
+.rbv-root .rbv-menu button[aria-haspopup] { display: flex; justify-content: space-between; align-items: center; }
 .rbv-menu hr { margin: 4px 6px; border: 0; border-top: 1px solid var(--rbv-hairline); }
 
 @media (pointer: coarse) {

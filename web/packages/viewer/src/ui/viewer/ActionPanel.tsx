@@ -7,6 +7,8 @@ import { Keys, useSetting } from '../settings.ts';
 import { Icon, type IconName } from '../theme/Icon.tsx';
 import { PanelHead } from './PanelHead.tsx';
 
+const file = (kind: 'export' | 'clipboard' | 'copyTo' | 'moveTo'): ViewerCommand => ({ kind: 'file', action: { kind } });
+
 /** Left edge: what can be done with the photo, each with its key. */
 export function ActionPanel() {
   const app = useObserved(useApp().app);
@@ -54,8 +56,17 @@ export function ActionPanel() {
           <Action icon="rotateLeft" title="Rotate left" shortcut="[" command={{ kind: 'rotate', clockwise: false }} />
           <Action icon="rotateRight" title="Rotate right" shortcut="]" command={{ kind: 'rotate', clockwise: true }} />
         </Section>
-        {(app.canReveal || app.canRecycle) && (
+        {(app.canReveal || app.canRecycle || app.actions.canExport) && (
           <Section title="Files">
+            {app.actions.canExport && <Action icon="export" title="Export…" shortcut="Ctrl+Shift+E" command={file('export')} />}
+            <Action icon="picture" title="Copy the picture" shortcut="Ctrl+C" onClick={() => viewer.copyPicture()} />
+            {app.actions.canCopy && <Action icon="copy" title="Copy the file" shortcut="Ctrl+Alt+C" command={file('clipboard')} />}
+            {app.actions.canPlace && app.hosts.shell?.can.pickFolder && (
+              <>
+                <Action icon="copyTo" title="Copy to a folder…" command={file('copyTo')} />
+                <Action icon="moveTo" title="Move to a folder…" command={file('moveTo')} />
+              </>
+            )}
             {app.canReveal && <Action icon="folder" title="Show in File Explorer" command={{ kind: 'revealFile' }} />}
             {app.canRecycle && <Action icon="bin" title="Move to Recycle Bin" shortcut="Del" command={{ kind: 'moveToTrash' }} />}
           </Section>

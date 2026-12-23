@@ -1,9 +1,10 @@
-import type { ImageKind, LoadedImage } from '../../imaging/index.ts';
-import { CropRect, Orientation, PrefetchPlan, type PhotoFileType, type Size2D, type ViewerCommand } from '../../kit/index.ts';
+import { drawable, ExportOptions, type ImageKind, type LoadedImage } from '../../imaging/index.ts';
+import { CropRect, Orientation, PrefetchPlan, type FileAction, type PhotoFileType, type Size2D, type ViewerCommand } from '../../kit/index.ts';
 import type { AppModel } from '../AppModel.ts';
 import type { BrowsePhoto } from '../browser/FolderScanner.ts';
 import { Observable } from '../Observable.ts';
 import { ratingText } from '../culling/describe.ts';
+import { ExportSettings } from '../culling/ExportPlan.ts';
 import { Keys, setting } from '../settings.ts';
 import { CropTool } from './CropTool.ts';
 import { EdgePanels, insets } from './EdgePanels.ts';
@@ -248,8 +249,52 @@ export class ViewerSession extends Observable implements StageTarget {
       case 'toggleSlideshow': return this.toggleSlideshow();
       case 'compare': return this.current ? this.app.openCompare([this.current.id]) : undefined;
       case 'crop': return void this.startCrop();
-      // The rest comes with the file actions (W4.10).
+      case 'file': return this.fileAction(command.action);
     }
+  }
+
+  private fileAction(action: FileAction): void {
+    const { actions } = this.app;
+    if (this.slideshow.isRunning) this.toggleSlideshow();
+    switch (action.kind) {
+      case 'export': return actions.export();
+      case 'clipboard': return void actions.copy();
+      case 'copyTo': return void actions.sendTo('copy');
+      case 'moveTo': return void actions.sendTo('move');
+      // The rest is for several photos, or for RawBoy Desktop.
+    }
+  }
+
+  /** Puts the picture on screen on the clipboard, turned and cropped as it shows. */
+  copyPicture(): void {
+    const { shown } = this;
+    if (!shown || shown.photo.id !== this.current?.id) return;
+    const { preview: { width, height }, crop } = shown;
+    const preview = shown.preview.retain();
+    const png = async () => {
+      try {
+        const image = await drawable(preview);
+        const canvas = new OffscreenCanvas(Math.max(1, Math.round(CropRect.width(crop) * width)), Math.max(1, Math.round(CropRect.height(crop) * height)));
+        canvas.getContext('2d')!.drawImage(image, -Math.round(crop.left * width), -Math.round(crop.top * height));
+        image.close();
+        return await canvas.convertToBlob({ type: 'image/png' });
+      } finally {
+        preview.release();
+      }
+    };
+    // Asked for at once, while the key press still counts as the user's wish.
+    navigator.clipboard.write([new ClipboardItem({ 'image/png': png() })])
+      .then(() => this.say('Copied picture'), () => this.say('Couldn’t copy the picture'));
+  }
+
+  /** What is in the crop tool, for an export: [asCopy] at once, beside the photo, at full size; else its window asks how. */
+  exportCrop(asCopy: boolean): void {
+    const { cropTool: tool, current: photo, app: { actions, hosts: { settings } } } = this;
+    if (!tool || !photo) return;
+    const request = { photos: [{ photo, orientation: this.toolsOrientation, crop: tool.crop }], folders: [] };
+    if (!asCopy) return actions.askExport(request);
+    const { quality } = ExportSettings.options(settings);
+    void actions.startExport(request, { ...ExportOptions.defaults, longEdge: null, quality, nameSuffix: '_crop' }, { kind: 'same' });
   }
 
   /** Shows the photo called [id], if it is among them. */

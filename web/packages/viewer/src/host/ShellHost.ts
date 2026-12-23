@@ -58,10 +58,24 @@ export type MenuEntry =
 /** What changed about the menu's commands, by id. */
 export type MenuChanges = Record<string, { enabled?: boolean; checked?: boolean }>;
 
+/** A program that opens files; its [id] is the shell's own. */
+export interface App {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** Files being dragged over the window, from here or from other programs. */
+export type FileDrag =
+  | { readonly kind: 'over' | 'drop'; readonly paths: readonly string[]; readonly x: number; readonly y: number; readonly copies: boolean }
+  | { readonly kind: 'leave' };
+
 /** What this shell can do. The methods of the rest reject with `unsupported`. */
 export interface ShellHostCan {
   pickFolder: boolean;
   copyFiles: boolean;
+  pasteFiles: boolean;
+  dragFiles: boolean;
+  openFiles: boolean;
   share: boolean;
   progress: boolean;
   menu: boolean;
@@ -83,7 +97,24 @@ export interface ShellHost {
   openExternal(url: string): Promise<void>;
   /** Puts the files themselves on the clipboard, to paste into a folder or a message. */
   copyFilesToClipboard(paths: string[]): Promise<void>;
+  /** The files on the clipboard; none when there is something else. */
+  filesOnClipboard(): Promise<string[]>;
   share(paths: string[]): Promise<void>;
+
+  /** Opens files with the programs they belong to. Programs and scripts are refused: `denied`. */
+  openFiles(paths: string[]): Promise<void>;
+  /** The programs that offer to open files such as [path]. */
+  appsFor(path: string): Promise<App[]>;
+  /** Opens files with one of those programs; with null, the first of them with one the user chooses. */
+  openFilesWith(paths: string[], app: string | null): Promise<void>;
+
+  /** Drags files out of the window, while the mouse button is down. Resolves when they were dropped, or not. */
+  dragFiles(paths: string[]): Promise<void>;
+  /**
+   * Files are dragged over the window, or dropped on it: where, in CSS pixels, and whether Ctrl is held. While there is a
+   * callback, drops no longer come through [onOpenPaths].
+   */
+  onFileDrag(callback: (drag: FileDrag) => void): Unsubscribe;
 
   /** Progress on the app's taskbar button, 0 to 1; null takes it away. */
   setProgress(fraction: number | null): Promise<void>;

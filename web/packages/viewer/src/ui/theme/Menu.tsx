@@ -1,34 +1,48 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { Icon } from './Icon.tsx';
 
-/** A line of a right-click menu; null is a dividing line. */
-export type MenuItem = { label: string; run: () => void } | null;
+/** A line of a right-click menu, which does something or shows [more] lines in the menu's place; null is a dividing line. */
+export type MenuItem =
+  | { readonly label: string; readonly title?: string; readonly run: () => void }
+  | { readonly label: string; readonly more: () => readonly MenuItem[] | Promise<readonly MenuItem[]> }
+  | null;
 
-const MenuContext = createContext<(event: MouseEvent, items: MenuItem[]) => void>(() => {});
+const MenuContext = createContext<(event: MouseEvent, items: readonly MenuItem[]) => void>(() => {});
 
 /** Opens a menu at the pointer: `onContextMenu={(e) => openMenu(e, items)}`. */
 export const useMenu = () => useContext(MenuContext);
 
 /** Shows the menus its children open. [scale] is the interface size, for the pointer is in the page's pixels. */
 export function MenuHost({ scale, children }: { scale: number; children: ReactNode }) {
-  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  const [menu, setMenu] = useState<{ id: number; x: number; y: number; items: readonly MenuItem[] } | null>(null);
+  const lastId = useRef(0);
   const area = useRef<HTMLDivElement>(null);
-  const open = (event: MouseEvent, items: MenuItem[]) => {
+  const open = (event: MouseEvent, items: readonly MenuItem[]) => {
     event.preventDefault();
     event.stopPropagation();
     const box = area.current!.getBoundingClientRect();
-    setMenu({ x: (event.clientX - box.left) / scale, y: (event.clientY - box.top) / scale, items });
+    setMenu({ x: (event.clientX - box.left) / scale, y: (event.clientY - box.top) / scale, items, id: ++lastId.current });
+  };
+  const showMore = async (more: () => readonly MenuItem[] | Promise<readonly MenuItem[]>) => {
+    const { id } = menu!;
+    const items = await more();
+    // Closed, or another one opened, while they were looked for.
+    if (lastId.current === id) setMenu((now) => now && { ...now, items, id: ++lastId.current });
   };
   return (
     <MenuContext value={open}>
       {children}
       <div ref={area} className="rbv-menus">
-        {menu && <Menu key={`${menu.x},${menu.y}`} {...menu} onClose={() => setMenu(null)} />}
+        {menu && <Menu key={menu.id} {...menu} onMore={(more) => void showMore(more)} onClose={() => setMenu(null)} />}
       </div>
     </MenuContext>
   );
 }
 
-function Menu({ x, y, items, onClose }: { x: number; y: number; items: MenuItem[]; onClose: () => void }) {
+function Menu({ x, y, items, onMore, onClose }: {
+  x: number; y: number; items: readonly MenuItem[]; onMore: (more: () => readonly MenuItem[] | Promise<readonly MenuItem[]>) => void;
+  onClose: () => void;
+}) {
   const element = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState({ left: x, top: y });
   const close = useRef(onClose);
@@ -48,6 +62,8 @@ function Menu({ x, y, items, onClose }: { x: number; y: number; items: MenuItem[
 
   useEffect(() => {
     const outside = (e: Event) => {
+      // Another element losing the focus is told here too.
+      if (e.type === 'blur' && e.target !== window) return;
       if (!(e.target instanceof Node && element.current?.contains(e.target))) close.current();
     };
     const events = ['pointerdown', 'wheel', 'blur'];
@@ -68,6 +84,7 @@ function Menu({ x, y, items, onClose }: { x: number; y: number; items: MenuItem[
         e.stopPropagation(); // every key is the menu's while it is open
         if (e.key === 'ArrowDown') step(1);
         else if (e.key === 'ArrowUp') step(-1);
+        else if (e.key === 'ArrowRight' && e.target instanceof Element && e.target.hasAttribute('aria-haspopup')) (e.target as HTMLElement).click();
         else if (e.key === 'Escape' || e.key === 'Tab') onClose();
         else return;
         e.preventDefault();
@@ -75,12 +92,14 @@ function Menu({ x, y, items, onClose }: { x: number; y: number; items: MenuItem[
     >
       {items.map((item, i) => (item === null ? <hr key={i} /> : (
         <button
-          key={i} type="button" role="menuitem" tabIndex={-1}
+          key={i} type="button" role="menuitem" tabIndex={-1} title={'run' in item ? item.title : undefined}
+          aria-haspopup={'more' in item ? 'menu' : undefined}
           onClick={() => {
+            if ('more' in item) return onMore(item.more);
             onClose();
             item.run();
           }}
-        >{item.label}</button>
+        >{item.label}{'more' in item && <Icon name="chevron" size={11} />}</button>
       )))}
     </div>
   );

@@ -26,7 +26,7 @@ export const BrowserLayout = {
   minContentWidth: MIN_CONTENT,
   previewRange: PREVIEW,
   /** Below these widths the toolbar and the rating bar wrap onto two rows. */
-  toolbarSingleRow: 920,
+  toolbarSingleRow: 1120,
   ratingBarSingleRow: 880,
 
   /**

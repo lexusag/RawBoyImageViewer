@@ -168,7 +168,20 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
         and tells what couldn't be moved. Where there is no Recycle Bin (`noRecycleBin`) it offers the folder's `_bin` instead.
     - The clipping warning is a shader over the photo's texels (`CLIPPING`), so a single clipped pixel still tints a photo at fit; the histogram is
       counted from the preview (`imageHistogram`).
-    - Not there yet: crop, compare, slideshow, the other file actions, videos, dragging, Help.
+    - The crop tool (`viewer/CropTool.ts`) and `compare/` know no DOM either. Compare's panes share one zoom (`SharedZoom`); slideshow is the
+      viewer's own.
+    - `culling/FileActions` is copy, move, paste, drag, rename, new folder, open with and export, for the viewer's photo or the browser's selection.
+      - Whatever hands files on takes `finishedPathsOf`: sidecars still to be written are written first, or another program gets old ones.
+      - Copies and moves out of the folder (`PlaceFiles`) never overwrite: a photo's files get one " 2" together. Renames and moves are undone by
+        Ctrl+Z, exports aren't.
+      - `ExportPlan` decides names and folders (pure), `ExportJob` runs it, one photo at a time, and can be stopped between photos.
+    - `imaging/Exporter` makes the JPEG on a canvas: turned and cropped as the sidecar says, sRGB, EXIF through `ExifWriter` (copied tag by tag, with
+      orientation 1; without GPS if asked). Collages (`collage.ts`) use the same pictures; unlike the Mac's they show a photo's crop.
+    - Windows inside the window are `theme/Dialog`, shown by `culling/Dialogs` for `AppModel.dialog`. While `app.isAsking` all other keys and menu
+      commands rest.
+    - `FileDrops` takes files dragged over the window: a folder tile, a folder in the sidebar or the open folder. Windows always shows its "copy"
+      pointer, so the page's own hint says whether it moves. A drag of ours that comes back is known by its paths.
+    - Not there yet: videos, Help, handing photos to RawBoy Desktop.
   - `story/` (`npm run story`): the screens in any browser over a disk in memory, with a folder of 5,000 photos; `#controls` shows the controls.
   - `app/`: the page of `windows/app`.
   - `contract.ts` (`@rawboy/viewer/host/contract`): the tests every `FileHost` must pass. A new rule for hosts goes there.
@@ -202,6 +215,9 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
       next try closes the window.
     - The menu's keys are only shown: the page has the keyboard, so accelerators there would never fire. The page handles them.
     - Task dialogs need the common controls' version 6: apps get it from `tauri-build`, the crate's tests from `build.rs`.
+    - `apps.rs` opens files with other programs, but never a type that Windows calls dangerous (`AssocIsDangerous`), and only with a program
+      that `apps_for` named. Keep both checks: a page could ask for anything.
+    - `drag.rs` starts a drag from a message to the window, not from a command: it blocks the thread that owns the window, with its own message loop.
     - Displays: `WM_DISPLAYCHANGE` through a window subclass, then `placement::corrected` (RawBoy's `WindowPlacement`).
   - `app/` is RawBoy Viewer for Windows, not released yet: both plugins and a window for the page of `web/packages/viewer/app`
     (`npm run build:app-page -w packages/viewer` first). CI's `windows` job attaches the program to its run, to try a pull request with.

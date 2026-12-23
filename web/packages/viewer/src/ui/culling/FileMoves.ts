@@ -33,7 +33,7 @@ export interface RefusedPhoto {
 const isMissing = (e: unknown) => e instanceof HostError && e.code === 'notFound';
 
 /** The names in a folder, as names compare on Windows; none when it isn't there. */
-async function namesIn(host: FileHost, folder: string): Promise<Set<string>> {
+export async function namesIn(host: FileHost, folder: string): Promise<Set<string>> {
   try {
     return new Set((await host.listFolder(folder)).map((e) => e.name.toLowerCase()));
   } catch (e) {
@@ -46,9 +46,11 @@ async function namesIn(host: FileHost, folder: string): Promise<Set<string>> {
  * [names] as they fit beside [taken]: one suffix for the whole photo when a name is taken, so its sidecars keep matching it.
  * They are taken from then on.
  */
-function freeNames(names: readonly string[], stem: string, taken: Set<string>): string[] {
+export function freeNames(
+  names: readonly string[], stem: string, taken: Set<string>, suffix = (k: number) => `-${k}`,
+): string[] {
   for (let k = 0; ; k++) {
-    const free = names.map((name) => (k === 0 ? name : PhotoGroups.withSuffix(name, stem, `-${k}`)));
+    const free = names.map((name) => (k === 0 ? name : PhotoGroups.withSuffix(name, stem, suffix(k))));
     if (free.some((name) => taken.has(name.toLowerCase()))) continue;
     for (const name of free) taken.add(name.toLowerCase());
     return free;

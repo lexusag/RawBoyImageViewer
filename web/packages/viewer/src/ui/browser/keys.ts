@@ -21,10 +21,20 @@ function cullingKey(app: AppModel, code: string): boolean {
  * [columns] is how far Up and Down go.
  */
 export function browserKey(app: AppModel, { code, ctrlKey, metaKey, altKey, shiftKey, repeat }: KeyboardEvent, columns: number): boolean {
-  const { browser } = app;
-  if (altKey || shiftKey) return false;
+  const { browser, actions } = app;
+  if (altKey) return false;
+  if (shiftKey) {
+    if (!ctrlKey && !metaKey) return false;
+    if (code === 'KeyE') actions.export();
+    else if (code === 'KeyK') actions.collage();
+    else if (code === 'KeyN') void actions.newFolder();
+    else return false;
+    return true;
+  }
   if (ctrlKey || metaKey) {
     if (code === 'KeyA') browser.selectAll();
+    else if (code === 'KeyC') void (repeat || actions.copy());
+    else if (code === 'KeyV') void (repeat || actions.paste());
     else if (code === 'KeyZ') void (repeat || app.undo());
     else if (code === 'Backspace') void (repeat || app.recycleSelected());
     else if (code === 'ArrowUp') void browser.goUp();
@@ -36,6 +46,7 @@ export function browserKey(app: AppModel, { code, ctrlKey, metaKey, altKey, shif
   if (step !== undefined) browser.move(step);
   // Still held since the viewer closed, or opening it.
   else if (repeat && code !== 'Backspace') return true;
+  else if (code === 'F2') void actions.rename();
   else if (code === 'Escape') browser.clearSelection();
   else if (code === 'Backspace') void browser.goUp();
   else if (code === 'Enter' || code === 'NumpadEnter' || code === 'Space') {

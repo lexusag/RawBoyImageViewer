@@ -5,7 +5,7 @@ import { expect, test } from 'vitest';
 import { SharedBuffers, TauriFileHost, TauriPictures, TauriShellHost, type SharedRef } from '../../src/host-tauri/index.ts';
 import { fileHostContract } from '../../src/host/contract.ts';
 import { LocalStorageSettings } from '../../src/host/index.ts';
-import { ImageStore, ThumbnailStore, type PictureRequest } from '../../src/imaging/index.ts';
+import { ExportOptions, ImageStore, ThumbnailStore, type PictureRequest } from '../../src/imaging/index.ts';
 import { EmbeddedPreviews, XmpSidecar } from '../../src/kit/index.ts';
 import { AppModel, BrowserRoot } from '../../src/ui/index.ts';
 import { runAll } from './tinyVitest.ts';
@@ -403,6 +403,57 @@ test('files go on the clipboard', async () => {
   for (const path of paths) await host.writeFileAtomic(path, new Uint8Array(1));
   await shell.copyFilesToClipboard(paths);
   expect(await invoke('files_on_clipboard')).toEqual(paths);
+  expect(await shell.filesOnClipboard()).toEqual(paths);
+});
+
+test('programs and scripts aren’t opened, and there are programs for a text file', async () => {
+  const folder = await newFolder();
+  for (const name of ['a.exe', 'a.cmd', 'a.ps1', 'a.lnk', 'a.txt']) await host.writeFileAtomic(host.paths.join(folder, name), new Uint8Array(1));
+  for (const name of ['a.exe', 'a.cmd', 'a.ps1', 'a.lnk']) {
+    await expect(shell.openFiles([host.paths.join(folder, name)])).rejects.toMatchObject({ code: 'denied' });
+  }
+  await expect(shell.openFiles([host.paths.join(folder, 'none.jpg')])).rejects.toMatchObject({ code: 'notFound' });
+  const text = host.paths.join(folder, 'a.txt');
+  const apps = await shell.appsFor(text);
+  await report(`     .txt opens with ${apps.map((app) => app.name).join(', ')}`);
+  expect(apps.length).toBeGreaterThan(0);
+  await expect(shell.openFilesWith([text], 'no such program')).rejects.toMatchObject({ code: 'io' });
+});
+
+test('nothing is dragged once the mouse button is up', async () => {
+  const folder = await newFolder();
+  const path = host.paths.join(folder, 'a.jpg');
+  await host.writeFileAtomic(path, new Uint8Array(1));
+  await shell.dragFiles([path]);
+  await expect(shell.dragFiles([host.paths.join(folder, 'none.jpg')])).rejects.toMatchObject({ code: 'notFound' });
+});
+
+test('exports a photo with its EXIF, renames, copies and makes folders, all on a real disk', async () => {
+  const folder = await newFolder();
+  const photo = await jpeg(60, 40, (c) => c.fillRect(0, 0, 60, 40));
+  for (const name of ['a.jpg', 'b.jpg']) await host.writeFileAtomic(host.paths.join(folder, name), photo);
+  const app = new AppModel({ files: host, pictures, shell, settings: new LocalStorageSettings('contract.') });
+  await app.browse(folder);
+  const names = async (at = folder) => (await host.listFolder(at)).map((e) => e.name).sort();
+  const web = host.paths.join(folder, 'Web');
+  await app.actions.startExport(
+    { photos: app.browser.visible.map((p) => ({ photo: p })), folders: [] }, { ...ExportOptions.defaults, longEdge: 30, nameSuffix: '_web' },
+    { kind: 'sub', name: 'Web' },
+  );
+  expect(app.actions.exporting?.text).toBe('Exported 2 photos to Web');
+  expect(await names(web)).toEqual(['a_web.jpg', 'b_web.jpg']);
+  const small = await createImageBitmap(new Blob([await host.readFile(host.paths.join(web, 'a_web.jpg'))]));
+  expect([small.width, small.height]).toEqual([30, 20]);
+  app.browser.selectAmong(['a.jpg']);
+  await app.actions.sendTo('copy', web);
+  expect(await names(web)).toEqual(['a.jpg', 'a_web.jpg', 'b_web.jpg']);
+  await app.undo();
+  expect(await names(web)).toEqual(['a_web.jpg', 'b_web.jpg']);
+  await app.actions.sendTo('move', web);
+  expect(await names()).toEqual(['Web', 'b.jpg']);
+  await app.undo();
+  expect(await names()).toEqual(['Web', 'a.jpg', 'b.jpg']);
+  app.dispose();
 });
 
 test('only web pages open in the browser', async () => {
