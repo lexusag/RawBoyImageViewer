@@ -6,7 +6,7 @@
   "app": {
     "windows": [{ "label": "main", "title": "RawBoy Host Contract", "width": 640, "height": 480 }],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost http://rbfile.localhost; img-src 'self' http://rbfile.localhost",
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost http://rbfile.localhost; img-src 'self' blob: http://rbfile.localhost",
       "headers": {
         "Cross-Origin-Opener-Policy": "same-origin",
         "Cross-Origin-Embedder-Policy": "require-corp"

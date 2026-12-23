@@ -132,6 +132,14 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
   - `src/host-tauri/` (`@rawboy/viewer/host-tauri`): `TauriFileHost` and `TauriShellHost`, the Windows app's; each method is one
     command of the Tauri plugin in `windows/crates/rawboy-host` or `rawboy-shell`. Apart from `./host`, so that the website needs no `@tauri-apps/api`.
     `SharedBuffers` takes what an app's own commands leave in shared memory (`SharedBytes`, below).
+  - `src/imaging/` (`@rawboy/viewer/imaging`) is `ViewerImaging`: `ImageStore`, `ThumbnailStore`, `WorkGate`, and `ImageLoader`'s rules for raws. The
+    decoding is a `PictureHost`'s: `TauriPictures` (Windows' codecs, `picture.rs`), or `BrowserPictures` (tests, pages without a host).
+    - Pictures aren't JavaScript's memory: whoever gets a `LoadedImage` from the store has to `release()` it once.
+    - Raws never go to Windows' codecs whole: the TIFF one takes many of them for their tiny first picture. They show their embedded JPEG, or
+      what a `RawDeveloper` (the app's) gives.
+    - An orientation passed along is always the photo's whole one (a sidecar's, or a raw's own), not a turn on top.
+    - `ThumbnailStore`'s key starts with a number: raise it when how thumbnails are made changes. There are no EXIF thumbnails (Mac trap below): a
+      small decode is fast enough.
   - `contract.ts` (`@rawboy/viewer/host/contract`): the tests every `FileHost` must pass. A new rule for hosts goes there.
   - `src/kit/`: `RawBoyBrowseKit` in TypeScript, module for module (same names; an enum's functions are on a constant of its
     name, `PhotoGroups.group(names)`), with the Swift tests in `test/kit/`. A change to a Swift module needs the same change
@@ -154,6 +162,9 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
   - `SharedBytes` (feature `tauri`) is memory of WebView2's that the app fills and the page reads without a copy, for decoded photos.
     The app lets go of it as it posts it, so only the page has to release it (`SharedBuffers.release`). WebView2's objects stay on
     the UI thread; making and posting wait for it, filling doesn't.
+  - `picture.rs` decodes with WIC: RGBA, sRGB, premultiplied, upright, into `SharedBytes`. A JPEG comes out of the codec at about the size that is
+    needed (`decode_smaller`). HEIC and AVIF need the Store's extensions (`unsupported` without); their codec turns them itself, unlike all others.
+    `thumbnails.rs` keeps JPEGs in `cache\thumbnails`, 1 GB, the oldest out.
   - `crates/rawboy-shell` is `ShellHost`, for both apps: `rawboy_shell::add(builder)` before any other plugin, a window called
     `main`, `rawboy-shell:default`. Rust tells the page things over one channel (`Event`), kept until the page connects.
     - Closing: the page is asked, runs its guards and answers `quit`. A page that doesn't answer `closing` within 5 s hangs, and the
@@ -183,7 +194,7 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
   Elsewhere: clippy with `--target x86_64-pc-windows-msvc` (no linker needed), and the tests with `x86_64-pc-windows-gnu` (MinGW)
   and `CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER=wine`, with `TMPDIR` unset (Wine 9 aborts with it) and `LANG=C.UTF-8`. Wine keeps
   no "offline" attribute and hides links, so `marks_online_only_files` and `follows_links_only_when_asked` fail there; so do
-  `recycles_and_restores`, `renames_to_another_case` and `replaces_a_file_that_allows_it_while_open` (Wine has no real Recycle Bin
+  `turns_as_the_file_says` (its JPEG codec reads no EXIF), `recycles_and_restores`, `renames_to_another_case` and `replaces_a_file_that_allows_it_while_open` (Wine has no real Recycle Bin
   and older renaming), and in `watching.rs` the tests of an overflow, a deleted folder and a replaced file.
 
 - **Two manifests.** `Packages/Package.swift` is the Viewer app's package (the Xcode project and `swift test --package-path

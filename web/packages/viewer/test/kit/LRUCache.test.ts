@@ -86,3 +86,15 @@ test('does what a plain list of keys does, whatever the order of uses', () => {
   }
   expect(list.map((e) => cache.peek(e.key))).toEqual(list.map((e) => e.value));
 });
+
+test('tells about every value that leaves', () => {
+  const left: string[] = [];
+  const cache = new LRUCache<string, string>(10, (value) => left.push(value));
+  for (const key of ['a', 'b', 'c']) cache.insert(key, key.toUpperCase(), 4);
+  cache.insert('b', 'B2', 4);
+  expect(left).toEqual(['A', 'B']);
+  cache.removeWhere((key) => key === 'c');
+  cache.removeAll();
+  expect(left).toEqual(['A', 'B', 'C', 'B2']);
+  expect([cache.count, cache.totalCost]).toEqual([0, 0]);
+});

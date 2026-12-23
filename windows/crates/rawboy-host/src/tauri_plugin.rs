@@ -13,6 +13,7 @@ use tauri::{command, AppHandle, Manager, Runtime, State, Webview};
 
 use crate::{ErrorCode, FileChange, FileStat, FolderEntry, HostError, HostPath, Place, RestoreToken, Result, Watcher};
 
+mod pictures;
 mod protocol;
 mod shared;
 
@@ -36,6 +37,12 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             places,
             reveal,
             cache_folder,
+            pictures::decode_picture,
+            pictures::cached_thumbnail,
+            pictures::make_thumbnail,
+            pictures::thumbnail_cache_size,
+            pictures::limit_thumbnail_cache,
+            pictures::clear_thumbnail_cache,
         ])
         .register_asynchronous_uri_scheme_protocol("rbfile", |_, request, responder| {
             tauri::async_runtime::spawn_blocking(move || responder.respond(protocol::answer(&request)));
@@ -43,6 +50,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         .setup(|app, _| {
             app.manage(Watchers::default());
             app.manage(shared::Pages::default());
+            app.manage(pictures::Thumbnails::default());
             Ok(())
         })
         .on_page_load(|webview, page| {
@@ -205,14 +213,18 @@ enum CacheKind {
 /// `%LOCALAPPDATA%\<the app's identifier>\cache\<kind>`, made if needed.
 #[command]
 async fn cache_folder<R: Runtime>(app: AppHandle<R>, kind: CacheKind) -> Result<String> {
+    let folder = cache_path(&app, &kind)?;
+    blocking(move || crate::make_folder(&folder).map(|()| folder.to_string())).await
+}
+
+fn cache_path<R: Runtime>(app: &AppHandle<R>, kind: &CacheKind) -> Result<HostPath> {
     let local = app.path().app_local_data_dir().map_err(|e| HostError::new(ErrorCode::Io, e.to_string()))?;
     let name = match kind {
         CacheKind::Thumbnails => "thumbnails",
         CacheKind::Previews => "previews",
         CacheKind::Analysis => "analysis",
     };
-    let folder = HostPath::parse(&local.join("cache").join(name).to_string_lossy())?;
-    blocking(move || crate::make_folder(&folder).map(|()| folder.to_string())).await
+    HostPath::parse(&local.join("cache").join(name).to_string_lossy())
 }
 
 /// A path as `encodeURIComponent` wrote it.

@@ -20,7 +20,8 @@ export class LRUCache<Key, Value> {
   private newest: Entry<Key, Value> | null = null;
   private total = 0;
 
-  constructor(budget: number) {
+  /** [dropped] is told about each value that leaves, for values whose memory has to be freed by hand (Swift needs none). */
+  constructor(budget: number, private readonly dropped: (value: Value) => void = () => {}) {
     this.budget = budget;
   }
 
@@ -71,13 +72,15 @@ export class LRUCache<Key, Value> {
     this.entries.delete(key);
     this.total -= entry.cost;
     this.unlink(entry);
+    this.dropped(entry.value);
   }
 
   removeAll(): void {
-    this.entries.clear();
-    this.oldest = null;
-    this.newest = null;
-    this.total = 0;
+    this.removeWhere(() => true);
+  }
+
+  removeWhere(wanted: (key: Key) => boolean): void {
+    for (const key of [...this.entries.keys()]) if (wanted(key)) this.remove(key);
   }
 
   /** Makes [entry], which is not linked, the most recent. */
