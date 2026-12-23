@@ -349,6 +349,7 @@ const CSS = `
 }
 
 .rbv-menus { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
+.rbv-root.rbv-menus { position: fixed; background: none; }
 .rbv-menu {
   position: absolute; width: max-content; min-width: 200px; max-width: 320px; padding: 4px; border: 1px solid var(--rbv-hairline);
   border-radius: var(--rbv-radius-control); background: var(--rbv-graphite-surface); pointer-events: auto;
