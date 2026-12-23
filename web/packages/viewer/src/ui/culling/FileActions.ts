@@ -23,6 +23,8 @@ const MOST_IN_COLLAGE = 12;
 
 const reasonOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+const isRaw = (photo: BrowsePhoto) => photo.type === 'raw';
+
 /** "3 photos and 1 folder" */
 function things(files: number, folders: number, one = 'photo'): string {
   const parts = [...(files > 0 || folders === 0 ? [counted(files, one)] : []), ...(folders > 0 ? [counted(folders, 'folder')] : [])];
@@ -489,6 +491,23 @@ export class FileActions extends Observable {
     await handOff.sendToAuto([...folders, ...pictures.map((photo) => photo.path)], how).then(
       () => this.say(`Sent ${things(pictures.length, folders.length)} to RawBoy Auto as ${AutoImport.label(how)}`),
       (e: unknown) => this.say(`Couldn’t send to RawBoy Auto: ${reasonOf(e)}`),
+    );
+  }
+
+  /** Whether RawBoy Packer takes something of [targets]. */
+  canSendToPacker({ photos, folders }: Targets = this.targets): boolean {
+    return this.canSendToRawBoy && this.app.hosts.handOff?.sendToPacker != null && (folders.length > 0 || photos.some(isRaw));
+  }
+
+  /** Adds the raws of [targets] to RawBoy Packer's list. */
+  async sendToPacker(targets: Targets = this.targets): Promise<void> {
+    if (!this.canSendToPacker(targets)) return;
+    const raws = targets.photos.filter(isRaw);
+    // The Packer copies the sidecars.
+    await this.app.culling.finishWrites();
+    await this.app.hosts.handOff!.sendToPacker!([...targets.folders, ...raws.map((photo) => photo.path)]).then(
+      () => this.say(`Sent ${things(raws.length, targets.folders.length, 'raw')} to RawBoy Packer`),
+      (e: unknown) => this.say(`Couldn’t send to RawBoy Packer: ${reasonOf(e)}`),
     );
   }
 

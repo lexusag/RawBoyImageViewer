@@ -30,6 +30,10 @@ function toAuto({ actions }: AppModel, targets: () => Targets): MenuItem[] {
   return [{ label: 'Send to RawBoy Auto', more: ways }];
 }
 
+function toPacker({ actions }: AppModel, targets: () => Targets): MenuItem[] {
+  return actions.canSendToPacker(targets()) ? [{ label: 'Send to RawBoy Packer', run: () => void actions.sendToPacker(targets()) }] : [];
+}
+
 /** A photo's menu; what changes photos is for all of the selection when the photo is in it. */
 export function photoMenu(app: AppModel, photo: BrowsePhoto): MenuItem[] {
   const { browser, culling, viewer, actions, hosts: { shell } } = app;
@@ -46,7 +50,7 @@ export function photoMenu(app: AppModel, photo: BrowsePhoto): MenuItem[] {
     { label: 'Open', run: () => app.openPhoto(photo.id) },
     ...(shell?.can.openFiles ? [{ label: 'Open with', more: openWith }] : []),
     ...(photo.type === 'video' || !actions.canSendToRawBoy ? [] : [
-      { label: 'Edit in RawBoy Pro', run: () => void actions.openInEditor([photo]) }, ...toAuto(app, targets),
+      { label: 'Edit in RawBoy Pro', run: () => void actions.openInEditor([photo]) }, ...toAuto(app, targets), ...toPacker(app, targets),
     ]),
     ...reveal(app, photo.path),
     null,
@@ -76,6 +80,7 @@ export function photoMenu(app: AppModel, photo: BrowsePhoto): MenuItem[] {
 export function folderMenu(app: AppModel, path: string, inSidebar = false): MenuItem[] {
   const { browser, actions, hosts: { files } } = app;
   const targets = () => actions.targets;
+  const handedOn = () => (inSidebar ? { photos: [], folders: [path] } : targets());
   return [
     ...(inSidebar ? [] : [{ label: 'Open', run: () => void app.browse(path) }]),
     { label: browser.isFavourite(path) ? 'Remove from Favourites' : 'Add to Favourites', run: () => browser.toggleFavourite(path) },
@@ -83,7 +88,7 @@ export function folderMenu(app: AppModel, path: string, inSidebar = false): Menu
     ...reveal(app, path),
     ...(inSidebar ? [{ label: 'Refresh Places', run: () => browser.refreshTree() }] : []),
     null,
-    ...toAuto(app, () => (inSidebar ? { photos: [], folders: [path] } : targets())),
+    ...toAuto(app, handedOn), ...toPacker(app, handedOn),
     ...(inSidebar ? [] : sending(app, targets)),
     ...(files.can.write ? [{ label: 'New Folder…', run: () => void actions.newFolder(path) }] : []),
     // Folders in the grid are in the open one, where a rename can be undone.

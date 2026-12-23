@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { Icon } from './Icon.tsx';
+import { installStyles } from './styles.ts';
 
 /** A line of a right-click menu, which does something or shows [more] lines in a menu beside it; null is a dividing line. */
 export type MenuItem =
@@ -20,8 +21,12 @@ export function forwardMenu(event: MouseEvent, target: Element | null | undefine
   target.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x + width / 2, clientY: y + height / 2 }));
 }
 
-/** Shows the menus its children open. [scale] is the interface size, for the pointer is in the page's pixels. */
-export function MenuHost({ scale, children }: { scale: number; children: ReactNode }) {
+/**
+ * Shows the menus its children open. [scale] is the interface size, for the pointer is in the page's pixels. [overPage]: for a
+ * part of an app's page that isn't one of the Viewer's screens; the menus then lie over the whole window.
+ */
+export function MenuHost({ scale = 1, overPage = false, children }: { scale?: number; overPage?: boolean; children: ReactNode }) {
+  useLayoutEffect(installStyles, []);
   const [menu, setMenu] = useState<{ id: number; x: number; y: number; items: readonly MenuItem[] } | null>(null);
   const lastId = useRef(0);
   const area = useRef<HTMLDivElement>(null);
@@ -34,7 +39,7 @@ export function MenuHost({ scale, children }: { scale: number; children: ReactNo
   return (
     <MenuContext value={open}>
       {children}
-      <div ref={area} className="rbv-menus">
+      <div ref={area} className={overPage ? 'rbv-root rbv-menus' : 'rbv-menus'}>
         {menu && <Menu key={menu.id} {...menu} onClose={() => setMenu(null)} />}
       </div>
     </MenuContext>

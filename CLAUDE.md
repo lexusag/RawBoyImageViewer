@@ -188,7 +188,8 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
     - `FileDrops` takes files dragged over the window: a folder tile, a folder in the sidebar or the open folder. Windows always shows its "copy"
       pointer, so the page's own hint says whether it moves. A drag of ours that comes back is known by its paths.
     - `help/HelpContent.ts` is Help (F1, "?", Ctrl+/): `HelpContent.test.ts` fails when a key of `keys.ts` isn't in it. Handing photos to RawBoy Desktop
-      is the host's `PhotoHandOff`; without one its menu lines don't exist and `E` asks Windows for a program.
+      is the host's `PhotoHandOff`; without one its menu lines don't exist and `E` asks Windows for a program. The Packer's (`sendToPacker`) can be missing alone.
+    - `MenuHost` with `overPage` gives other pages of an app the same right-click menus (RawBoy's Pack tab).
     - Screen readers: the grid keeps the focus and names the current tile (`aria-activedescendant`, `spokenEntry`); the viewer and Compare tell of the
       photo in a hidden `role=status` (`rbv-spoken`). Shift+F10 arrives at whatever has the focus: `forwardMenu` passes it to the photo.
     - Contrast themes: `forced-colors` puts the theme's colours into the tokens, so colours have to come from tokens to follow it.

@@ -375,6 +375,20 @@ test('photos go to RawBoy Desktop with their ratings already on disk', async () 
   expect(sent.at(-1)).toEqual([at('Trip'), at('a.raf'), at('b.jpg'), 'film']);
 });
 
+test('raws and folders go to RawBoy Packer, where there is one', async () => {
+  const sent: unknown[] = [];
+  app.hosts.handOff = { isAvailable: true, openInEditor: async () => {}, sendToAuto: async () => {} };
+  await open('a.raf', 'b.jpg', 'Trip');
+  select('a.raf', 'b.jpg', 'Trip');
+  expect(app.actions.canSendToPacker()).toBe(false);
+  app.hosts.handOff.sendToPacker = async (paths) => void sent.push((await list()).includes('a.xmp'), ...paths);
+  app.culling.setStars(['a.raf'], 3);
+  await app.actions.sendToPacker();
+  expect(sent).toEqual([true, at('Trip'), at('a.raf')]);
+  select('b.jpg');
+  expect(app.actions.canSendToPacker()).toBe(false);
+});
+
 test('without RawBoy Desktop, Windows asks for the program', async () => {
   await open('a.raf');
   select('a.raf');

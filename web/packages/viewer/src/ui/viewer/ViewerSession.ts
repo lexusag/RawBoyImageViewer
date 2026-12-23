@@ -272,6 +272,7 @@ export class ViewerSession extends Observable implements StageTarget {
       case 'copyTo': return void actions.sendTo('copy');
       case 'moveTo': return void actions.sendTo('move');
       case 'sendToAuto': return action.as ? void actions.sendToAuto(action.as) : undefined;
+      case 'sendToPacker': return void actions.sendToPacker();
       // The rest is for several photos.
     }
   }
@@ -433,6 +434,7 @@ export class ViewerSession extends Observable implements StageTarget {
 
   private toggleRealPreview(): void {
     if (!this.canDevelop) return;
+    if (this.current?.type !== 'raw') return this.say('Not a raw: nothing to develop');
     const on = !this.realPreview;
     this.app.hosts.settings.set(Keys.realPreview, on);
     this.say(on ? 'Raws developed (R)' : 'Camera previews (R)');

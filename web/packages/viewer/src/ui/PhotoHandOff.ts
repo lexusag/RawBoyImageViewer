@@ -8,4 +8,6 @@ export interface PhotoHandOff {
   openInEditor(path: string): Promise<void>;
   /** Adds photos and folders to RawBoy Auto's batch. */
   sendToAuto(paths: readonly string[], as: AutoImport): Promise<void>;
+  /** Adds raws, and the raws in folders, to RawBoy Packer's list. Without it, that isn't offered. */
+  sendToPacker?(paths: readonly string[]): Promise<void>;
 }
