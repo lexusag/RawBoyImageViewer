@@ -116,7 +116,15 @@ photo and the right half to the next (hold to keep going).
 
 A RAW + JPEG pair is one photo, shown from the raw.
 
-Status: early development (see [PLAN.md](PLAN.md)). A version for Windows is being made; it isn’t released yet.
+Status: early development (see [PLAN.md](PLAN.md)). 
+
+## Windows
+
+RawBoy Viewer for Windows 11 does the same with the keys Windows uses (Ctrl for ⌘; F1 shows them all). Download
+`RawBoy-Viewer-<version>-x64-setup.exe` from the [releases](https://github.com/lexusag/RawBoyImageViewer/releases) (`arm64` for a PC with an
+ARM processor). It isn't signed, so Windows warns: **More info**, then **Run anyway**. It installs for your user only.
+
+HEIC and AVIF need Microsoft's extensions from its Store. Videos aren't shown yet, and exports are JPEG only.
 
 ## Android
 

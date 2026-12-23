@@ -25,6 +25,14 @@ concurrency:
 # Secrets are given only to the steps that use them, never to the job: checkout, Homebrew, xcodebuild's package
 # resolution and Gradle's plugins run in these jobs too.
 jobs:
+  # The installers, x64 and ARM64. No Mac runner is needed for them.
+  windows:
+    uses: ./.github/workflows/windows-release.yml
+    with:
+      tag: ${{ github.event.release.tag_name || inputs.tag }}
+      attach: true
+    secrets: inherit
+
   dmg:
     # macos-26 and the newest Xcode, as CI and RawBoy Desktop.
     runs-on: macos-26

@@ -149,11 +149,11 @@ identity directly from the imported `.p12`.
 
 ## Windows
 
-Not released yet: a published release leaves Windows out. Every pull request that touches the app builds the installers (NSIS, for the
-current user, x64 and ARM64) as `rawboy-viewer-installer-<arch>-<sha>`, and installs, opens and removes the x64 one.
+Every release builds the installers (NSIS, for the current user, x64 and ARM64), installs, opens and removes the x64 one, attaches them as
+`RawBoy-Viewer-<tag>-<arch>-setup.exe`, and tells installed apps (`release.yml` calls `windows-release.yml`). Pull requests build none.
 
-To add Windows to a release: Actions → **Windows release** → Run workflow with its tag. Without "attach" it only builds them (a dry run);
-with it they are uploaded as `RawBoy-Viewer-<tag>-<arch>-setup.exe`, and installed apps are told.
+To rebuild them for a tag: Actions → **Windows release** → Run workflow. Without "attach" it only builds them.
+To try a branch before it is merged: Actions → **Windows installer** → Run workflow on that branch; its installers are in the run.
 
 Installed apps ask for `latest.json` on the release `windows-updates`, which the first "attach" makes, when they start and from Help ›
 Check for Updates…. Updates must be signed with a key of our own (this is not code signing); without it the installers are fine but look

@@ -1,11 +1,13 @@
 # RawBoy Viewer's installers for Windows (NSIS, for the current user), x64 and ARM64, as the artifacts
-# rawboy-viewer-installer-<arch>-<sha> of the run that calls this (ci.yml, windows-release.yml).
+# rawboy-viewer-installer-<arch>-<sha> of the run: for a release (windows-release.yml calls this), or
+# started by hand for a branch that is to be tried on a Windows computer (Actions, "Windows installer", Run workflow).
 #
 # With a version, the secret WINDOWS_UPDATE_KEY and the variable WINDOWS_UPDATE_PUBLIC_KEY they are signed for the app's updater, and the
 # app looks for updates; otherwise it doesn't. See docs/releasing.md.
 name: Windows installer
 
 on:
+  workflow_dispatch:
   workflow_call:
     inputs:
       ref:
