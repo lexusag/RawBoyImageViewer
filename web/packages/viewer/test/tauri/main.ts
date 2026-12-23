@@ -271,6 +271,73 @@ test('the photo browser shows a folder, a large preview, and what changes', asyn
   expect(refused).toEqual([]);
 });
 
+test('the viewer fills the display with a photo, and gives the window back', async () => {
+  const folder = await newFolder();
+  const colours = [[200, 30, 30], [30, 160, 60], [40, 60, 200]];
+  for (const [i, [r, g, b]] of colours.entries()) {
+    const path = host.paths.join(folder, `IMG_${i}.jpg`);
+    await host.writeFileAtomic(path, await jpeg(6000, 4000, (c) => {
+      c.fillStyle = `rgb(${r} ${g} ${b})`;
+      c.fillRect(0, 0, 6000, 4000);
+    }));
+  }
+  const refused: string[] = [];
+  const onRefused = (e: SecurityPolicyViolationEvent) => refused.push(`${e.violatedDirective}: ${e.blockedURI}`);
+  document.addEventListener('securitypolicyviolation', onRefused);
+  const page = document.createElement('div');
+  page.style.cssText = 'position: fixed; inset: 0';
+  document.body.append(page);
+  const app = new AppModel({ files: host, pictures, shell, settings: new LocalStorageSettings('contract.') });
+  const root = createRoot(page);
+  root.render(createElement(BrowserRoot, { app }));
+  await app.browse(folder);
+  const before = innerWidth;
+
+  const { viewer } = app;
+  const canvas = () => page.querySelector<HTMLCanvasElement>('.rbv-viewer canvas');
+  /** Whether the middle of the photo on the screen has the colour of photo [i]. */
+  const shows = (i: number) => new Promise<boolean>((resolve) => {
+    if (!canvas()?.width) return resolve(false);
+    viewer.zoom.onChange?.();
+    // After the viewer's own drawing in this frame: later the picture is the display's.
+    requestAnimationFrame(() => {
+      const copy = new OffscreenCanvas(1, 1).getContext('2d')!;
+      copy.drawImage(canvas()!, -canvas()!.width / 2, -canvas()!.height / 2);
+      resolve(alike([...copy.getImageData(0, 0, 1, 1).data], [...colours[i], 255], 6));
+    });
+  });
+  const time = async (what: string, until: () => unknown) => {
+    const start = performance.now();
+    await expect.poll(until, { timeout: 10000 }).toBe(true);
+    await report(`     ${what}: ${Math.round(performance.now() - start)} ms`);
+  };
+  app.openPhoto(app.browser.photos[0].id);
+  await time('24 MP photo on the screen', () => shows(0));
+  const displays = await shell.windows.displays();
+  await time('the whole display', () => displays.some((d) => canvas()!.width === d.width && canvas()!.height === d.height));
+  viewer.handle({ kind: 'next' });
+  await time('the next one', () => shows(1));
+  viewer.handle({ kind: 'toggleZoom' });
+  await time('all its pixels', async () => viewer.full?.width === 6000 && (await shows(1)));
+  page.querySelector('.rbv-viewer canvas')!.setAttribute('data-band', 'next');
+  // Pinned: a key opens one at a time.
+  const togglePins = () => (['left', 'top', 'right'] as const).forEach((edge) => viewer.handle({ kind: 'togglePin', edge }));
+  togglePins();
+  await expect.poll(() => page.querySelectorAll('.rbv-panel[data-shown=true]').length, { timeout: 2000 }).toBe(3);
+  togglePins();
+
+  viewer.close();
+  await expect.poll(() => canvas(), { timeout: 2000 }).toBe(null);
+  await expect.poll(() => innerWidth === before, { timeout: 5000 }).toBe(true);
+  expect(await shell.windows.isFullScreen()).toBe(false);
+  expect([...app.browser.selection]).toEqual(['IMG_1.jpg']);
+  root.unmount();
+  app.dispose();
+  page.remove();
+  document.removeEventListener('securitypolicyviolation', onRefused);
+  expect(refused).toEqual([]);
+});
+
 test('dialogs give nothing when cancelled', async () => {
   const cancelled = async <T>(dialog: Promise<T>) => {
     expect(await invoke('cancel_dialog')).toBe(true);

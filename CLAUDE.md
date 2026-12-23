@@ -147,7 +147,16 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
       refuse inline style sheets. Every class starts with `rbv-`; colours only from the tokens' variables.
     - Interface size is CSS `zoom`: divide pointer positions by `scale`.
     - The grid and the list make only the cells in view (`CellGrid`, `CellScroller`).
-    - Not there yet: the viewer (a photo opens in the preview pane until then), rating, file actions, dragging, Help.
+    - `viewer/` is the full-screen viewer. `ViewerSession` (photos, commands, loading, prefetch), `PhotoZoom` (over the Kit's `ZoomMath`),
+      `PointerInput` (mouse, touchpad, touch → `ViewerCommand`) and `EdgePanels` (`EdgeZones` with timers, pins) know no DOM and are tested without one.
+      - There is no second window: the viewer lies over the browser and the shell makes the window itself fill the display. With
+        `viewerInHostWindow` it stays in its host's area.
+      - `PhotoPainter` (WebGL2) draws. Fit is a Lanczos-3 copy of the preview at exactly the pixels it takes, sharpened in linear light
+        (`SHARPNESS`, the twin of `FitScaler.sharpness`). The full photo goes up as 2048 px tiles, one a frame, and shows once all are there.
+      - The canvas is empty again after its frame: tests read it in a `requestAnimationFrame` after the viewer's own.
+      - Mouse notches are `wheelDelta` in whole 120s, everything else is a touchpad.
+      - Panels are plain React over the canvas; `EdgePanel` keeps their content only while they show.
+    - Not there yet: histogram and full metadata, rating, crop, compare, slideshow, file actions, videos, dragging, Help.
   - `story/` (`npm run story`): the screens in any browser over a disk in memory, with a folder of 5,000 photos; `#controls` shows the controls.
   - `app/`: the page of `windows/app`.
   - `contract.ts` (`@rawboy/viewer/host/contract`): the tests every `FileHost` must pass. A new rule for hosts goes there.
