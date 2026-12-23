@@ -1,11 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import type { Point2D, Rect2D } from '../../kit/index.ts';
 import { useApp } from '../AppContext.ts';
 import { dropsInto } from '../FileDrops.tsx';
 import { useObserved } from '../Observable.ts';
-import { useMenu } from '../theme/Menu.tsx';
+import { forwardMenu, useMenu } from '../theme/Menu.tsx';
 import type { GridEntry } from './BrowserModel.ts';
 import { CellGrid } from './layout.ts';
+import { spokenEntry } from './describe.ts';
 import { emptyMenu } from './menus.ts';
 
 /** Pointer within this many pixels of the top or bottom edge scrolls during a marquee. */
@@ -41,6 +42,8 @@ export function CellScroller({ label, grid: gridFor, cell }: {
 }) {
   const { app, scale, columns } = useApp();
   const browser = useObserved(app.browser);
+  const culling = useObserved(app.culling);
+  const ids = useId();
   const element = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ top: 0, width: 0, height: 0 });
   const [drawn, setDrawn] = useState<Rect2D | null>(null);
@@ -69,6 +72,8 @@ export function CellScroller({ label, grid: gridFor, cell }: {
     if (!isMeasured || at === null) return;
     element.current!.scrollTop = CellGrid.offsetShowing(grid, at, element.current!.scrollTop, view.height);
     measure();
+    // Where the keys go already, so that a screen reader follows them.
+    if (document.activeElement === document.body) element.current!.focus({ preventScroll: true });
   }, [browser.scrollRequest, isMeasured]);
   useLayoutEffect(() => {
     columns.current = grid.columns;
@@ -114,10 +119,14 @@ export function CellScroller({ label, grid: gridFor, cell }: {
   };
 
   const [first, last] = CellGrid.inView(grid, view.top, view.top + view.height, SPARE_ROWS);
+  const { anchorIndex } = browser;
+  const current = anchorIndex !== null && anchorIndex >= first && anchorIndex < last ? `${ids}${anchorIndex}` : undefined;
   return (
     <div
       ref={element} className="rbv-scroller rbv-fill" tabIndex={0} role="listbox" aria-multiselectable aria-label={label}
-      onScroll={measure}
+      aria-activedescendant={current} onScroll={measure}
+      // Shift+F10 and the menu key: the menu of the photo the keys are on.
+      onContextMenu={(e) => e.target === e.currentTarget && forwardMenu(e, current ? document.getElementById(current)?.firstElementChild : null)}
     >
       <div
         className="rbv-canvas" style={{ height: CellGrid.height(grid) }}
@@ -147,7 +156,8 @@ export function CellScroller({ label, grid: gridFor, cell }: {
           const isSelected = browser.selection.has(entry.id);
           return (
             <div
-              key={entry.id} className="rbv-cell" role="option" aria-selected={isSelected} aria-setsize={items.length} aria-posinset={first + i + 1}
+              key={entry.id} id={`${ids}${first + i}`} className="rbv-cell" role="option" aria-selected={isSelected}
+              aria-label={spokenEntry(entry, app.hosts.files.paths.name(entry.path), culling.rating(entry.id))} aria-setsize={items.length} aria-posinset={first + i + 1}
               style={{ width, height, transform: `translate(${x}px, ${y}px)` }}
               onClick={(e) => browser.click(entry.id, { toggle: e.ctrlKey || e.metaKey, shift: e.shiftKey })}
               onDoubleClick={() => app.activate(entry.id)}

@@ -38,6 +38,8 @@ const CSS = `
 .rbv-ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rbv-title { font-size: var(--rbv-font-title); font-weight: 600; }
 .rbv-label { font-size: var(--rbv-font-label); color: var(--rbv-ash-muted); }
+/* For screen readers only. */
+.rbv-spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .rbv-toolbar { padding: 10px var(--rbv-space-md); border-bottom: 1px solid var(--rbv-hairline); }
 .rbv-bar { flex: none; background: var(--rbv-graphite-surface); border-top: 1px solid var(--rbv-hairline); padding: 0 var(--rbv-space-md); }
 
@@ -276,6 +278,7 @@ const CSS = `
 .rbv-filmstrip .rbv-badges { bottom: 4px; right: 4px; }
 .rbv-filmstrip .rbv-badges.rbv-start { left: 4px; }
 @media (prefers-reduced-motion: reduce) {
+  .rbv-panel, .rbv-pill, .rbv-tool-bar { transition: none; }
   .rbv-panel { transform: none !important; }
   .rbv-spinner { animation-duration: 3s; }
 }
@@ -287,6 +290,11 @@ const CSS = `
 .rbv-dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .rbv-dialog p { margin: var(--rbv-space-sm) 0; }
 .rbv-dialog > .rbv-title { margin-bottom: var(--rbv-space-md); }
+.rbv-help { max-height: min(560px, calc(100vh - 240px)); margin-top: var(--rbv-space-sm); overflow-y: auto; }
+.rbv-help dl { margin: 0; }
+.rbv-help dl > div { display: flex; gap: var(--rbv-space-md); padding: 3px var(--rbv-space-sm); }
+.rbv-help dt { width: 210px; flex: none; font-weight: 500; }
+.rbv-help dd { margin: 0; flex: 1; color: var(--rbv-ash-muted); }
 .rbv-dialog-end { margin-top: var(--rbv-space-lg); gap: var(--rbv-space-sm); }
 .rbv-field { display: flex; align-items: baseline; gap: var(--rbv-space-md); margin: var(--rbv-space-sm) 0; }
 .rbv-field > .rbv-label { width: 88px; flex: none; text-align: right; }
@@ -350,6 +358,17 @@ const CSS = `
 .rbv-menu button:hover, .rbv-menu button:focus { background: var(--rbv-graphite-raised); outline: none; }
 .rbv-root .rbv-menu button[aria-haspopup] { display: flex; justify-content: space-between; align-items: center; }
 .rbv-menu hr { margin: 4px 6px; border: 0; border-top: 1px solid var(--rbv-hairline); }
+
+/* Windows' contrast themes: the theme's colours in the tokens' places. Everything else follows, and a choice still stands out. */
+@media (forced-colors: active) {
+  .rbv-root {
+    forced-color-adjust: none;
+    --rbv-ink-black: Canvas; --rbv-graphite-surface: Canvas; --rbv-graphite-raised: Canvas; --rbv-hairline: CanvasText; --rbv-paper-white: CanvasText;
+    --rbv-ash-muted: CanvasText; --rbv-safelight-amber: Highlight; --rbv-amber-ink: HighlightText; --rbv-warning-red: CanvasText;
+  }
+  .rbv-action:hover, .rbv-icon-button:hover:enabled, .rbv-menu button:hover, .rbv-root .rbv-menu button:focus, .rbv-folder:hover { outline: 2px solid Highlight; outline-offset: -2px; }
+  .rbv-root button:disabled { opacity: 1; color: GrayText; }
+}
 
 @media (pointer: coarse) {
   .rbv-folder { min-height: ${DesignTokens.minTouchTarget}px; }

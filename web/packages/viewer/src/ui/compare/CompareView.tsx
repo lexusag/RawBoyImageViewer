@@ -17,6 +17,8 @@ export function CompareView() {
 function Compare() {
   const app = useObserved(useApp().app);
   const { panes, chosen, flash } = useObserved(app.compare);
+  const culling = useObserved(app.culling);
+  const { photo } = panes[chosen];
   const element = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const before = document.activeElement;
@@ -31,6 +33,9 @@ function Compare() {
       data-count={panes.length}
     >
       {panes.map((pane, i) => <Pane key={i} pane={pane} isChosen={i === chosen} />)}
+      <div className="rbv-spoken" role="status">
+        {[photo.id, 'chosen', `${chosen + 1} of ${panes.length}`, spokenRating(culling.rating(photo.id))].filter(Boolean).join(', ')}
+      </div>
       {/* Under the names. */}
       <FlashPill flash={flash} style={{ left: '50%', transform: 'translateX(-50%)', top: 48 }} />
     </div>

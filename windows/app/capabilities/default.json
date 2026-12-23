@@ -1,6 +1,10 @@
 {
   "identifier": "default",
-  "description": "The plugins' own commands and nothing of Tauri's, as in the apps.",
+  "description": "The plugins' own commands, the app's, and updates.",
   "windows": ["main"],
-  "permissions": ["rawboy-host:default", "rawboy-shell:default"]
+  "platforms": ["windows"],
+  "permissions": [
+    "rawboy-host:default", "rawboy-shell:default", "allow-has-rawboy", "allow-open-in-rawboy", "allow-send-to-auto",
+    "updater:allow-check", "updater:allow-download", "updater:allow-install"
+  ]
 }

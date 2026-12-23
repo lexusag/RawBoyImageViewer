@@ -1,3 +1,4 @@
+import { AutoImport } from '../../kit/index.ts';
 import type { AppModel } from '../AppModel.ts';
 import type { Targets } from '../culling/FileActions.ts';
 import type { MenuItem } from '../theme/Menu.tsx';
@@ -22,6 +23,13 @@ function sending({ actions, hosts: { files, shell } }: AppModel, targets: () => 
   ];
 }
 
+/** RawBoy Auto, with the ways it can take photos. */
+function toAuto({ actions }: AppModel, targets: () => Targets): MenuItem[] {
+  if (!actions.canSendToRawBoy) return [];
+  const ways = () => AutoImport.allCases.map((how) => ({ label: AutoImport.label(how), run: () => void actions.sendToAuto(how, targets()) }));
+  return [{ label: 'Send to RawBoy Auto', more: ways }];
+}
+
 /** A photo's menu; what changes photos is for all of the selection when the photo is in it. */
 export function photoMenu(app: AppModel, photo: BrowsePhoto): MenuItem[] {
   const { browser, culling, viewer, actions, hosts: { shell } } = app;
@@ -37,6 +45,9 @@ export function photoMenu(app: AppModel, photo: BrowsePhoto): MenuItem[] {
   return [
     { label: 'Open', run: () => app.openPhoto(photo.id) },
     ...(shell?.can.openFiles ? [{ label: 'Open with', more: openWith }] : []),
+    ...(photo.type === 'video' || !actions.canSendToRawBoy ? [] : [
+      { label: 'Edit in RawBoy Pro', run: () => void actions.openInEditor([photo]) }, ...toAuto(app, targets),
+    ]),
     ...reveal(app, photo.path),
     null,
     ...(photo.type === 'video' ? [] : [
@@ -72,6 +83,7 @@ export function folderMenu(app: AppModel, path: string, inSidebar = false): Menu
     ...reveal(app, path),
     ...(inSidebar ? [{ label: 'Refresh Places', run: () => browser.refreshTree() }] : []),
     null,
+    ...toAuto(app, () => (inSidebar ? { photos: [], folders: [path] } : targets())),
     ...(inSidebar ? [] : sending(app, targets)),
     ...(files.can.write ? [{ label: 'New Folder…', run: () => void actions.newFolder(path) }] : []),
     // Folders in the grid are in the open one, where a rename can be undone.

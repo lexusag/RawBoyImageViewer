@@ -12,6 +12,14 @@ const MenuContext = createContext<(event: MouseEvent, items: readonly MenuItem[]
 /** Opens a menu at the pointer: `onContextMenu={(e) => openMenu(e, items)}`. */
 export const useMenu = () => useContext(MenuContext);
 
+/** The menu key opens its menu at what has the focus: opens the one of [target] instead, in its middle. */
+export function forwardMenu(event: MouseEvent, target: Element | null | undefined): void {
+  if (!target) return;
+  event.preventDefault();
+  const { x, y, width, height } = target.getBoundingClientRect();
+  target.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x + width / 2, clientY: y + height / 2 }));
+}
+
 /** Shows the menus its children open. [scale] is the interface size, for the pointer is in the page's pixels. */
 export function MenuHost({ scale, children }: { scale: number; children: ReactNode }) {
   const [menu, setMenu] = useState<{ id: number; x: number; y: number; items: readonly MenuItem[] } | null>(null);

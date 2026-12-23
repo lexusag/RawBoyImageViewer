@@ -147,6 +147,27 @@ identity directly from the imported `.p12`.
   working because they carry a secure timestamp; create a new certificate, export a new `.p12`, and update
   `MACOS_CERT_P12` and `MACOS_CERT_PASSWORD`.
 
+## Windows
+
+Not released yet: a published release leaves Windows out. Every pull request that touches the app builds the installers (NSIS, for the
+current user, x64 and ARM64) as `rawboy-viewer-installer-<arch>-<sha>`, and installs, opens and removes the x64 one.
+
+To add Windows to a release: Actions → **Windows release** → Run workflow with its tag. Without "attach" it only builds them (a dry run);
+with it they are uploaded as `RawBoy-Viewer-<tag>-<arch>-setup.exe`, and installed apps are told.
+
+Installed apps ask for `latest.json` on the release `windows-updates`, which the first "attach" makes, when they start and from Help ›
+Check for Updates…. Updates must be signed with a key of our own (this is not code signing); without it the installers are fine but look
+for no updates. It has to be there **before the first public installer**, since an app takes only updates signed with the key it was built with.
+The one of RawBoy Desktop (its `docs/windows-release.md`) can be used here too:
+
+```sh
+gh secret set WINDOWS_UPDATE_KEY -R lexusag/RawBoyImageViewer < ~/rawboy-windows-update.key
+gh secret set WINDOWS_UPDATE_KEY_PASSWORD -R lexusag/RawBoyImageViewer
+gh variable set WINDOWS_UPDATE_PUBLIC_KEY -R lexusag/RawBoyImageViewer < ~/rawboy-windows-update.key.pub
+```
+
+The installers aren't code-signed yet, so SmartScreen warns about them: More info → Run anyway.
+
 ## Tags that RawBoy pins
 
 RawBoy Desktop (`lexusag/RawBoy`, `ios/project.yml`) depends on this repository's libraries (RawBoyBrowseKit, ViewerFiles,

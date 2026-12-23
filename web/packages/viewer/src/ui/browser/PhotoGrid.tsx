@@ -9,7 +9,6 @@ import { CellScroller } from './CellScroller.tsx';
 import type { BrowsePhoto } from './FolderScanner.ts';
 import { CellGrid } from './layout.ts';
 import { folderMenu, photoMenu } from './menus.ts';
-import { spokenRating } from '../culling/describe.ts';
 import { PhotoThumbnail, RatingBadge, type PhotoLooks } from './pictures.tsx';
 
 const GAP = 10;
@@ -83,7 +82,7 @@ const PhotoTile = memo(function PhotoTile({ photo, size, rating, orientation, cr
           {photo.type === 'raw' && <span className="rbv-badge">{photo.group.companions.length === 0 ? 'RAW' : 'RAW+'}</span>}
         </div>
       </div>
-      <div className="rbv-name rbv-ellipsis" title={photo.id} aria-label={[photo.id, spokenRating(rating)].filter(Boolean).join(', ')}>{photo.id}</div>
+      <div className="rbv-name rbv-ellipsis" title={photo.id}>{photo.id}</div>
     </>
   );
 });

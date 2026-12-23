@@ -89,6 +89,7 @@ test('a double click opens the photo over everything, and Esc goes back to where
   await open('IMG_004');
   expect(document.activeElement).toBe(find('.rbv-viewer'));
   expect(canvas().getAttribute('aria-label')).toBe('IMG_004.jpg, 5 of 40');
+  expect(find('.rbv-viewer .rbv-spoken')!.textContent).toBe('IMG_004.jpg, 5 of 40');
   // 3:2 in 1200 × 700.
   expect(await colour(600, 350)).toEqual(COLOURS[1]);
   expect(await colour(80, 350)).toEqual(COLOURS[1]);

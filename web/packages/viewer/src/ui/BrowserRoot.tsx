@@ -46,6 +46,10 @@ export function BrowserRoot({ app, isActive = true }: { app: AppModel; isActive?
     const onKey = (e: KeyboardEvent) => {
       // What is asked comes first.
       if (e.defaultPrevented || app.isAsking) return;
+      if (isHelpKey(e) && (e.key !== '?' || !isText(e.target))) {
+        e.preventDefault();
+        return app.showHelp();
+      }
       const view = [app.viewer, app.compare].find((v) => v.isOpen);
       if (view) {
         if (!belongsTo(e) && viewerKey(view, e)) e.preventDefault();
@@ -75,6 +79,10 @@ export function BrowserRoot({ app, isActive = true }: { app: AppModel; isActive?
 }
 
 const isText = (target: EventTarget | null) => target instanceof HTMLInputElement && target.type !== 'range';
+
+/** "?" by what it types, for it is somewhere else on every layout. */
+const isHelpKey = ({ key, code, ctrlKey, altKey }: KeyboardEvent) =>
+  code === 'F1' || (ctrlKey && !altKey && code === 'Slash') || (key === '?' && !ctrlKey && !altKey);
 
 /** Whether the element with the focus wants this key itself: text everywhere, controls those that change or press them. */
 function belongsTo({ target, code, ctrlKey }: KeyboardEvent): boolean {

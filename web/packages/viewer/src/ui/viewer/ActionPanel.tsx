@@ -56,6 +56,9 @@ export function ActionPanel() {
           <Action icon="rotateLeft" title="Rotate left" shortcut="[" command={{ kind: 'rotate', clockwise: false }} />
           <Action icon="rotateRight" title="Rotate right" shortcut="]" command={{ kind: 'rotate', clockwise: true }} />
         </Section>
+        {app.actions.canSendToRawBoy && (
+          <Section title="RawBoy"><Action icon="preview" title="Edit in RawBoy Pro" shortcut="E" command={{ kind: 'openInEditor' }} /></Section>
+        )}
         {(app.canReveal || app.canRecycle || app.actions.canExport) && (
           <Section title="Files">
             {app.actions.canExport && <Action icon="export" title="Export…" shortcut="Ctrl+Shift+E" command={file('export')} />}
@@ -71,7 +74,10 @@ export function ActionPanel() {
             {app.canRecycle && <Action icon="bin" title="Move to Recycle Bin" shortcut="Del" command={{ kind: 'moveToTrash' }} />}
           </Section>
         )}
-        <Section title="Viewer"><Action icon="close" title="Close the viewer" shortcut="Esc" command={{ kind: 'close' }} /></Section>
+        <Section title="Viewer">
+          <Action icon="help" title="Keys and gestures" shortcut="F1" onClick={() => app.showHelp()} />
+          <Action icon="close" title="Close the viewer" shortcut="Esc" command={{ kind: 'close' }} />
+        </Section>
       </div>
     </>
   );

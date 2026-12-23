@@ -116,7 +116,7 @@ photo and the right half to the next (hold to keep going).
 
 A RAW + JPEG pair is one photo, shown from the raw.
 
-Status: early development (see [PLAN.md](PLAN.md)). Windows comes later.
+Status: early development (see [PLAN.md](PLAN.md)). A version for Windows is being made; it isn’t released yet.
 
 ## Android
 

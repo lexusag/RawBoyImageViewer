@@ -1,5 +1,6 @@
 import { useApp } from '../AppContext.ts';
 import type { AppDialog } from './FileActions.ts';
+import { HelpDialog } from '../help/HelpDialog.tsx';
 import { useObserved } from '../Observable.ts';
 import { CollageDialog } from './CollageDialog.tsx';
 import { ExportDialog } from './ExportDialog.tsx';
@@ -18,6 +19,7 @@ function Shown({ dialog, onClose }: { dialog: AppDialog; onClose: () => void }) 
     case 'export': return <ExportDialog request={dialog.request} onClose={onClose} />;
     case 'rename': return <RenameDialog photos={dialog.photos} existing={dialog.existing} onClose={onClose} />;
     case 'collage': return <CollageDialog photos={dialog.photos} folder={dialog.folder} onClose={onClose} />;
+    case 'help': return <HelpDialog onClose={onClose} />;
     case 'name': return <NameDialog question={dialog.question} onClose={onClose} />;
   }
 }

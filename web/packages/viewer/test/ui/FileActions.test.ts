@@ -351,3 +351,34 @@ test('the folder that holds several', () => {
   expect(commonFolder(['C:\\a', 'D:\\a'], paths)).toBeNull();
   expect(commonFolder([], paths)).toBeNull();
 });
+
+// RawBoy Desktop
+
+test('photos go to RawBoy Desktop with their ratings already on disk', async () => {
+  const sent: unknown[] = [];
+  const isWritten = async () => sent.push((await list()).includes('a.xmp'));
+  app.hosts.handOff = {
+    isAvailable: true,
+    openInEditor: async (path) => {
+      await isWritten();
+      sent.push(path);
+    },
+    sendToAuto: async (paths, as) => void sent.push([...paths, as]),
+  };
+  await open('a.raf', 'b.jpg', 'c.mp4', 'Trip');
+  select('a.raf', 'b.jpg', 'c.mp4', 'Trip');
+  app.culling.setStars(['a.raf'], 3);
+  await app.actions.openInEditor();
+  expect(sent).toEqual([true, at('a.raf')]);
+  await app.actions.sendToAuto('film');
+  // No videos: Auto develops photos.
+  expect(sent.at(-1)).toEqual([at('Trip'), at('a.raf'), at('b.jpg'), 'film']);
+});
+
+test('without RawBoy Desktop, Windows asks for the program', async () => {
+  await open('a.raf');
+  select('a.raf');
+  await app.actions.openInEditor();
+  await app.actions.sendToAuto('looks');
+  expect(shell.opened).toEqual([{ paths: [at('a.raf')], app: null }]);
+});
