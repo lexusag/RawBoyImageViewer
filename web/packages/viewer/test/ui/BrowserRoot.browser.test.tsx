@@ -102,9 +102,9 @@ test('Enter on a button presses the button only', async () => {
   await browse();
   await key('ArrowRight');
   await key('Enter', {}, page.querySelector('.rbv-toolbar button')!);
-  expect(app.browser.showPreview).toBe(false);
+  expect(app.viewer.isOpen).toBe(false);
   await key('Enter');
-  expect(app.browser.showPreview).toBe(true);
+  expect(app.viewer.isOpen).toBe(true);
 });
 
 test('clicks select: alone, a range with Shift, more with Ctrl', async () => {

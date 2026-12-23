@@ -6,7 +6,6 @@ const PATHS = {
   checkOff: 'M2.5 2.5h11v11h-11z',
   clock: 'M8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11M8 5v3.2l2 1.3',
   close: 'M4 4l8 8M12 4l-8 8',
-  copy: 'M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3',
   cloud: 'M4.5 12.5a3 3 0 0 1-.3-6 4 4 0 0 1 7.6 0 3 3 0 0 1-.3 6z',
   desktop: 'M2 3h12v8H2zM6 13.5h4',
   download: 'M8 2.5V11M4.5 7.5L8 11l3.5-3.5M3 13.5h10',

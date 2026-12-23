@@ -35,12 +35,14 @@ export async function storyDisk(): Promise<MemoryFileHost> {
   disk.places = async () => [{ kind: 'pictures', name: 'Pictures', path: pictures }, { kind: 'drive', name: 'Windows (C:)', path: 'C:\\' }];
   for (const folder of ['Lisbon 2026\\Day 1', 'Lisbon 2026\\Day 2\\Edits', 'Empty', 'Five thousand']) await disk.mkdir(`${pictures}\\${folder}`);
 
+  // Large enough for the viewer to zoom into.
+  const large = await Promise.all(Array.from({ length: 12 }, (_, i) => jpeg((i * 47) % 360, `${i + 1}`, i % 5 === 3 ? [2000, 3000] : [3000, 2000])));
   const looks = await Promise.all(Array.from({ length: 40 }, (_, i) => jpeg((i * 47) % 360, `${i + 1}`, i % 5 === 3 ? [400, 600] : [600, 400])));
   const encoder = new TextEncoder();
   for (let i = 0; i < 60; i++) {
     const stem = `${pictures}\\Lisbon 2026\\DSC${String(4200 + i)}`;
-    await disk.writeFileAtomic(`${stem}.jpg`, looks[i % looks.length]);
-    if (i % 4 === 0) await disk.writeFileAtomic(`${stem}.raf`, raw(looks[i % looks.length]));
+    await disk.writeFileAtomic(`${stem}.jpg`, large[i % large.length]);
+    if (i % 4 === 0) await disk.writeFileAtomic(`${stem}.raf`, raw(large[i % large.length]));
     if (i % 3 === 0) {
       const rating = { stars: i % 6, flag: i % 9 === 0 ? 'pick' as const : i % 15 === 3 ? 'reject' as const : null };
       const text = XmpSidecar.write(null, rating);
