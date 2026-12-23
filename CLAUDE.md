@@ -241,7 +241,8 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
     - `drag.rs` starts a drag from a message to the window, not from a command: it blocks the thread that owns the window, with its own message loop.
     - Displays: `WM_DISPLAYCHANGE` through a window subclass, then `placement::corrected` (RawBoy's `WindowPlacement`).
   - `app/` is RawBoy Viewer for Windows, not released yet: both plugins and a window for the page of `web/packages/viewer/app`
-    (`npm run build:app-page -w packages/viewer` first). CI's `windows` job attaches the program to its run, `windows-installer.yml` the installers.
+    (`npm run build:app-page -w packages/viewer` first). `windows-installer.yml` makes the installers: for every release, or by hand for a branch.
+      Pull requests build none.
     - `hand_off.rs` starts RawBoy Desktop and nothing else: the program its installer registered for `rawboy-desktop:` links. A command of the app's goes
       in the handler, `build.rs` and `capabilities/default.json`.
     - `installer/hooks.nsh` offers the app for photos (never as the default); `installer.test.ts` compares its types with the Kit's.

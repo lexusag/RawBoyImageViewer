@@ -153,6 +153,7 @@ Every release builds the installers (NSIS, for the current user, x64 and ARM64),
 `RawBoy-Viewer-<tag>-<arch>-setup.exe`, and tells installed apps (`release.yml` calls `windows-release.yml`). Pull requests build none.
 
 To rebuild them for a tag: Actions → **Windows release** → Run workflow. Without "attach" it only builds them.
+To try a branch before it is merged: Actions → **Windows installer** → Run workflow on that branch; its installers are in the run.
 
 Installed apps ask for `latest.json` on the release `windows-updates`, which the first "attach" makes, when they start and from Help ›
 Check for Updates…. Updates must be signed with a key of our own (this is not code signing); without it the installers are fine but look
