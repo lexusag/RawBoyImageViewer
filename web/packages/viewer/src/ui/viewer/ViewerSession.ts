@@ -59,6 +59,8 @@ export class ViewerSession extends Observable implements StageTarget {
   /** Raised for every photo: what was loaded for an earlier one is dropped. */
   private generation = 0;
   private askedForFull = false;
+  /** Aborted when what is loaded for the photo isn't wanted any more. */
+  private wanted = new AbortController();
   /** How the photo is to show while it is cropped; undefined: as its file says. */
   private toolsOrientation: number | undefined;
 
@@ -160,6 +162,7 @@ export class ViewerSession extends Observable implements StageTarget {
     this.cropTool = null;
     if (!keepsScreen) this.app.setFillsScreen(false);
     this.show(null);
+    this.wants();
     this.photos = [];
     this.isLoading = false;
     this.error = null;
@@ -449,11 +452,19 @@ export class ViewerSession extends Observable implements StageTarget {
     this.askedForFull = false;
     this.error = null;
     this.changed();
-    void this.load(photo, generation).finally(() => generation === this.generation && this.prefetch(photo));
+    void this.load(photo, generation).finally(() => generation === this.generation && this.prefetch());
   }
 
   private orientation({ id }: BrowsePhoto): number | undefined {
     return this.cropTool ? this.toolsOrientation : this.app.culling.orientation(id);
+  }
+
+  /** Stops everything that is loaded or developed for earlier photos; gives the signal for the next one's. */
+  private wants(): AbortSignal {
+    this.wanted.abort();
+    this.wanted = new AbortController();
+    void this.app.images.prefetch([]);
+    return this.wanted.signal;
   }
 
   private async load(photo: BrowsePhoto, generation: number): Promise<void> {
@@ -465,8 +476,13 @@ export class ViewerSession extends Observable implements StageTarget {
       await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
       if (generation !== this.generation) return;
       const spinner = setTimeout(() => generation === this.generation && this.setLoading(true), SPINNER_MS);
+      // Asked for before the earlier ones stop: it may be the one being loaded ahead.
+      const wanted = new AbortController();
+      const loading = images.image(photo.path, kind, orientation, wanted.signal);
+      this.wants();
+      this.wanted = wanted;
       try {
-        preview = await images.image(photo.path, kind, orientation);
+        preview = await loading;
       } catch (e) {
         if (generation !== this.generation) return;
         this.error = `Can't show ${photo.id}: ${e instanceof Error ? e.message : String(e)}`;
@@ -476,7 +492,7 @@ export class ViewerSession extends Observable implements StageTarget {
         clearTimeout(spinner);
       }
       if (generation !== this.generation) return preview.release();
-    }
+    } else this.wants();
     this.show({ photo, preview, orientation, crop: (!this.cropTool && culling.crop(photo.id)) || CropRect.full });
     this.slideshow.arrived();
     // Its sidecar was read, or it was turned, while it loaded.
@@ -495,12 +511,12 @@ export class ViewerSession extends Observable implements StageTarget {
   }
 
   /** Neighbours that are on this computer; from the cloud only the very next ones. */
-  private prefetch(photo: BrowsePhoto): void {
+  private prefetch(): void {
     const { photos, index, forward, app } = this;
     const slide = this.slideshow.next;
     const order = slide !== undefined ? [slide] : PrefetchPlan.order({ current: index, count: photos.length, forward });
     const items = order.filter((i) => i === slide || Math.abs(i - index) === 1 || !photos[i].onlineOnly).map((i) => photos[i]);
-    void app.images.prefetch(items.map(({ id, path }) => ({ path, orientation: app.culling.orientation(id) })), this.kind(photo, false));
+    void app.images.prefetch(items.map(({ id, path, type }) => ({ path, orientation: app.culling.orientation(id), kind: this.kind({ type }, false) })));
   }
 
   /** Zoomed in further than the preview has detail for. */
@@ -514,7 +530,7 @@ export class ViewerSession extends Observable implements StageTarget {
     const { generation } = this;
     this.setLoading(true);
     // The preview, enlarged, is better than nothing.
-    const full = await this.app.images.image(photo.path, this.kind(photo, true), orientation).catch(() => null);
+    const full = await this.app.images.image(photo.path, this.kind(photo, true), orientation, this.wanted.signal).catch(() => null);
     if (generation !== this.generation) return full?.release();
     this.isLoading = false;
     this.full = full;
@@ -529,7 +545,9 @@ export class ViewerSession extends Observable implements StageTarget {
 }
 
 /** Whether [zoom] is in further than [preview] has detail for. */
-export function needsFull({ isFullResolution, width, height, fullSize }: LoadedImage, zoom: PhotoZoom): boolean {
+export function needsFull({ isFullResolution, width, height, fullSize, standsIn }: LoadedImage, zoom: PhotoZoom): boolean {
+  // Whole, the camera's picture will do, and stays the camera's.
+  if (standsIn && zoom.isFit) return false;
   return !isFullResolution && zoom.devicePixels > (Math.max(width, height) / Math.max(fullSize.width, fullSize.height)) * 1.01;
 }
 

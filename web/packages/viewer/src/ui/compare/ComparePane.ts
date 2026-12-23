@@ -28,6 +28,8 @@ export class ComparePane extends Observable implements StageTarget {
   /** Raised for every picture asked for: an earlier one is dropped. */
   private generation = 0;
   private askedForFull = false;
+  /** Aborted when what is loaded for it isn't wanted any more. */
+  private wanted = new AbortController();
 
   constructor(private readonly app: AppModel, private readonly session: CompareSession, photo: BrowsePhoto) {
     super();
@@ -55,6 +57,7 @@ export class ComparePane extends Observable implements StageTarget {
 
   close(): void {
     this.generation++;
+    this.wanted.abort();
     this.free();
     this.changed();
   }
@@ -84,8 +87,10 @@ export class ComparePane extends Observable implements StageTarget {
     this.error = null;
     this.changed();
     const kind = viewer.kind(photo, false);
+    this.wanted.abort();
+    const { signal } = (this.wanted = new AbortController());
     try {
-      const preview = images.cached(photo.path, kind, this.orientation) ?? (await images.image(photo.path, kind, this.orientation));
+      const preview = images.cached(photo.path, kind, this.orientation) ?? (await images.image(photo.path, kind, this.orientation, signal));
       if (generation !== this.generation) return preview.release();
       this.free();
       this.preview = preview;
@@ -105,7 +110,7 @@ export class ComparePane extends Observable implements StageTarget {
     const { app: { images, viewer }, photo, generation } = this;
     this.askedForFull = true;
     // The preview, enlarged, is better than nothing.
-    const full = await images.image(photo.path, viewer.kind(photo, true), this.orientation).catch(() => null);
+    const full = await images.image(photo.path, viewer.kind(photo, true), this.orientation, this.wanted.signal).catch(() => null);
     if (generation !== this.generation) return full?.release();
     this.full = full;
     if (full) this.zoom.setPhoto(full.fullSize, this.crop, true);
