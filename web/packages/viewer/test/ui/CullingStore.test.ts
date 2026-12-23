@@ -90,11 +90,23 @@ test('a rating goes into every sidecar a photo has, and nothing else in them cha
   expect(XmpSidecar.read(await text('a.raf.xmp')).stars).toBe(2);
 });
 
+test('a whole folder rated at once is drawn a few times, not once for each photo', async () => {
+  const names = Array.from({ length: 300 }, (_, i) => `${i}.jpg`);
+  await open(Object.fromEntries(names.map((name) => [name, 1])));
+  let told = 0;
+  culling.subscribe(() => told++);
+  culling.setStars(names, 3);
+  await culling.finishWrites();
+  await vi.waitFor(() => expect(told).toBeGreaterThan(1));
+  expect(told).toBeLessThan(10);
+  expect(XmpSidecar.read(await text('299.xmp')).stars).toBe(3);
+});
+
 test('a sidecar that isn’t text is never written over, and closing the app asks', async () => {
   const broken = new Uint8Array([0xff, 0xfe, 0x3c, 0x00]);
   let asks: (() => Promise<unknown>) | undefined;
   app.dispose();
-  const shell = { can: {}, confirmQuit: (ask: () => Promise<unknown>) => ((asks = ask), () => {}), windows: { onDisplaysChanged: () => () => {} } };
+  const shell = { can: {}, confirmQuit: (ask: () => Promise<unknown>) => ((asks = ask), () => {}), onLowMemory: () => () => {}, windows: { onDisplaysChanged: () => () => {} } };
   app = new AppModel({ ...app.hosts, shell: shell as never });
   follow();
   await open({ 'a.jpg': 1, 'a.xmp': broken, 'b.jpg': 1 });

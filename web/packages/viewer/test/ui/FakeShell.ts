@@ -39,6 +39,8 @@ export class FakeShell implements ShellHost {
   setMenu = async () => {};
   updateMenu = async () => {};
   onOpenPaths = never;
+  onLowMemory = never;
+  onGraphicsStopped = never;
 
   onFileDrag(callback: (drag: FileDrag) => void) {
     this.onDrag = callback;

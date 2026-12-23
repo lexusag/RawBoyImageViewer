@@ -4,6 +4,7 @@ use std::os::windows::fs::{FileExt, OpenOptionsExt};
 
 use windows::Win32::Storage::FileSystem::{FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE};
 
+use crate::change::retry;
 use crate::{stat, EntryKind, ErrorCode, HostError, HostPath, Result};
 
 /// The whole file. Downloads an online-only one.
@@ -15,7 +16,7 @@ pub fn read_file(path: &HostPath) -> Result<Vec<u8>> {
 /// part of it that the sync client can fetch alone.
 pub fn read_range(path: &HostPath, start: u64, length: u64) -> Result<Vec<u8>> {
     let failed = |e: std::io::Error| HostError::io(&e, path);
-    let file = open(path)?;
+    let file = retry(|| open(path))?;
     let left = file.metadata().map_err(failed)?.len().saturating_sub(start);
     // Never more than the file has: [length] comes from the page.
     let wanted =

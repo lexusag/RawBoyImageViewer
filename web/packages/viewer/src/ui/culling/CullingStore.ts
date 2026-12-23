@@ -11,6 +11,8 @@ import { NO_FACTS, SidecarFiles, type SidecarFacts } from './SidecarFiles.ts';
 
 /** A change is written this long after it, so going through the stars writes once. */
 const WRITE_DELAY = 400;
+/** How long (ms) finished writes wait to be told of together. */
+const TELL_DELAY = 100;
 /** The watcher's word about a file written or moved here arrives within this. */
 const OWN_FOR = 2000;
 const MOST_UNDO = 200;
@@ -82,6 +84,7 @@ export class CullingStore extends Observable {
   private generation = 0;
   /** The last write: each waits for the one before. */
   private writes: Promise<void> = Promise.resolve();
+  private toldOfWrites: ReturnType<typeof setTimeout> | null = null;
   /** The last thing that moves files, the same way. */
   private moving: Promise<unknown> = Promise.resolve();
   /** New sidecars made here, by path in lower case. */
@@ -249,8 +252,16 @@ export class CullingStore extends Observable {
 
   private noteOwn(folder: string, names: readonly string[]): void {
     const now = Date.now();
-    for (const [name, until] of this.ownUntil) if (until <= now) this.ownUntil.delete(name);
-    for (const name of names) this.ownUntil.set(this.keyOf(folder, name), now + OWN_FOR);
+    // The oldest are first.
+    for (const [name, until] of this.ownUntil) {
+      if (until > now) break;
+      this.ownUntil.delete(name);
+    }
+    for (const name of names) {
+      const key = this.keyOf(folder, name);
+      this.ownUntil.delete(key);
+      this.ownUntil.set(key, now + OWN_FOR);
+    }
   }
 
   // Rating: each takes one photo or several (the grid's selection); several are rated together and undone in one step.
@@ -430,8 +441,16 @@ export class CullingStore extends Observable {
       const left = this.inFlight.get(id)! - 1;
       if (left > 0) this.inFlight.set(id, left);
       else this.inFlight.delete(id);
-      this.changed();
+      this.wrote();
     });
+  }
+
+  /** After a write. Thousands can follow each other (a whole folder rated at once), and drawing takes longer than writing. */
+  private wrote(): void {
+    this.toldOfWrites ??= setTimeout(() => {
+      this.toldOfWrites = null;
+      this.changed();
+    }, TELL_DELAY);
   }
 
   /** RawBoy's turn and crop for a photo, when they go into its sidecars: it is cropped, or already has RawBoy's edits. */

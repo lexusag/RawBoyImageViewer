@@ -38,6 +38,17 @@ test('paths wait for the first who wants them', () => {
   expect(heard.length).toBe(2);
 });
 
+test('tells of little memory and of graphics that stopped, until nobody listens', () => {
+  const heard: unknown[] = [];
+  const stop = shell.onLowMemory(() => heard.push('memory'));
+  shell.onGraphicsStopped(({ reason, exitCode }) => heard.push([reason, exitCode]));
+  tell({ kind: 'lowMemory' });
+  tell({ kind: 'graphicsStopped', reason: 3, exitCode: 5 });
+  stop();
+  tell({ kind: 'lowMemory' });
+  expect(heard).toEqual(['memory', [3, 5]]);
+});
+
 test('quits when no guard objects', async () => {
   const order: string[] = [];
   shell.confirmQuit(async () => (order.push('one'), null));

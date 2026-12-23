@@ -348,6 +348,18 @@ const CSS = `
   font-size: var(--rbv-font-label); white-space: nowrap;
 }
 
+.rbv-root.rbv-over { display: contents; }
+.rbv-root.rbv-notice {
+  position: fixed; bottom: 16px; left: 50%; width: max-content; max-width: 90vw; height: auto; transform: translateX(-50%); z-index: 10;
+  display: flex; align-items: center; gap: var(--rbv-space-md); padding: 10px 14px; border: 1px solid var(--rbv-hairline);
+  border-radius: var(--rbv-radius-card); background: var(--rbv-graphite-surface);
+}
+.rbv-root.rbv-failed { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.rbv-report {
+  max-height: 55vh; margin: 0 0 var(--rbv-space-lg); padding: var(--rbv-space-md); overflow: auto; border: 1px solid var(--rbv-hairline);
+  border-radius: var(--rbv-radius-control); background: var(--rbv-ink-black); font: 12px/1.5 Consolas, monospace;
+  white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text;
+}
 .rbv-menus { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
 .rbv-root.rbv-menus { position: fixed; background: none; }
 .rbv-menu {

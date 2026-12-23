@@ -32,20 +32,30 @@ export const defaultBudget = (): number => {
   return memory < 8 ? 750_000_000 : 1_500_000_000;
 };
 
+/** Three 4K previews and one 24 MP photo. */
+const MIN_BUDGET = 200_000_000;
+
+const cacheOf = (budget: number) => new LRUCache<string, LoadedImage>(budget, (image) => image.release());
+
 /**
  * Loads and keeps screen-size previews and full-resolution images, and loads the neighbours of the current photo ahead of
  * time. Requests for the same image at the same time share one decode. Who gets an image has to [LoadedImage.release] it.
  */
 export class ImageStore {
-  private readonly cache: LRUCache<string, LoadedImage>;
+  private cache: LRUCache<string, LoadedImage>;
   private readonly inFlight = new Map<string, Load>();
   private prefetching = new AbortController();
   private pixels: number;
 
   /** [previewPixels] is the long edge previews are decoded to: the screen's, in device pixels. */
   constructor(private readonly hosts: ImagingHosts, { budget = defaultBudget(), previewPixels = 3840 } = {}) {
-    this.cache = new LRUCache(budget, (image) => image.release());
+    this.cache = cacheOf(budget);
     this.pixels = previewPixels;
+  }
+
+  /** How many bytes of pictures it keeps. */
+  get budget(): number {
+    return this.cache.budget;
   }
 
   get previewPixels(): number {
@@ -133,6 +143,12 @@ export class ImageStore {
     this.prefetching.abort();
     this.inFlight.clear();
     this.cache.removeAll();
+  }
+
+  /** Memory is short: frees everything and keeps half as much from now on, but enough for a photo and its neighbours. */
+  saveMemory(): void {
+    this.clear();
+    this.cache = cacheOf(Math.min(this.cache.budget, Math.max(this.cache.budget / 2, MIN_BUDGET)));
   }
 
   /** Whether [load] was still wanted for later. */

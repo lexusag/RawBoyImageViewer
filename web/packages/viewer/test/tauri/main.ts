@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test } from 'vitest';
-import { SharedBuffers, TauriFileHost, TauriPictures, TauriShellHost, type SharedRef } from '../../src/host-tauri/index.ts';
+import { SharedBuffers, TauriCrashReports, TauriFileHost, TauriPictures, TauriShellHost, type SharedRef } from '../../src/host-tauri/index.ts';
 import { fileHostContract } from '../../src/host/contract.ts';
 import { LocalStorageSettings } from '../../src/host/index.ts';
 import { ExportOptions, ImageStore, ThumbnailStore, type PictureRequest } from '../../src/imaging/index.ts';
@@ -387,6 +387,20 @@ test('culling: ratings beside the photos, rejects to _bin, photos to the Recycle
   await host.writeFileAtomic(host.paths.join(folder, 'a.xmp'), new TextEncoder().encode(XmpSidecar.write(null, { stars: 1, flag: null })));
   await expect.poll(() => culling.rating('a.jpg').stars, { timeout: 5000 }).toBe(1);
   app.dispose();
+});
+
+test('the crash report has the last steps and errors, and is a file', async () => {
+  const crashes = new TauriCrashReports();
+  await crashes.markSeen();
+  crashes.note('Opened Київ 1.jpg');
+  crashes.error('An error in the page', 'Error: no such photo\n    at main.ts:1:1');
+  await expect.poll(async () => (await crashes.report()).text.includes('Error: no such photo'), { timeout: 5000 }).toBe(true);
+  const { path, text } = await crashes.report();
+  expect(text.includes('Opened Київ 1.jpg')).toBe(true);
+  expect((await host.stat(path)).kind).toBe('file');
+  // The app went on, so there is nothing to tell.
+  expect(await crashes.unseen()).toBe(null);
+  await report(text.split('\n').slice(0, 2).map((line) => `     ${line}`).join('\n'));
 });
 
 test('dialogs give nothing when cancelled', async () => {
