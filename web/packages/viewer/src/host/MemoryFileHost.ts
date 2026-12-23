@@ -157,7 +157,7 @@ export class MemoryFileHost implements FileHost {
     return [{ kind: 'drive', name: this.paths.name(this.root), path: this.root }];
   }
 
-  async reveal(): Promise<void> {
+  async reveal(_path: string): Promise<void> {
     throw new HostError('unsupported', 'A disk in memory has no file manager');
   }
 

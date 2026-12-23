@@ -1,0 +1,74 @@
+import { useRef, useState, type ReactNode } from 'react';
+import { clamp } from '../../kit/Geometry.ts';
+import type { Range } from '../browser/layout.ts';
+import { Icon, type IconName } from './Icon.tsx';
+
+export function Button({ primary = false, onClick, children }: {
+  /** The one main thing to do in its area: amber. */
+  primary?: boolean; onClick: () => void; children: ReactNode;
+}) {
+  return <button type="button" className={`rbv-button${primary ? ' rbv-primary' : ''}`} onClick={onClick}>{children}</button>;
+}
+
+/** An icon, amber while its option is [on]; without that it only does something. */
+export function IconButton({ icon, label, on, filled, size, disabled, onClick }: {
+  icon: IconName; label: string; on?: boolean; filled?: boolean; size?: number; disabled?: boolean; onClick: () => void;
+}) {
+  return (
+    <button type="button" className="rbv-icon-button" title={label} aria-label={label} aria-pressed={on} disabled={disabled} onClick={onClick}>
+      <Icon name={icon} filled={filled} size={size} />
+    </button>
+  );
+}
+
+/** RawBoy's segmented control: a graphite track, the chosen segment amber. */
+export function Segmented<T extends string>({ label, options, value, onChange }: {
+  label: string; options: readonly (readonly [T, string])[]; value: T; onChange: (value: T) => void;
+}) {
+  return (
+    <div className="rbv-segmented" role="radiogroup" aria-label={label}>
+      {options.map(([option, title]) => (
+        <button key={option} type="button" role="radio" aria-checked={option === value} onClick={() => onChange(option)}>{title}</button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The line between two panes or columns, dragged to resize one of them: the one on its left with [growsRight], else the one on
+ * its right.
+ */
+export function ResizeHandle({ label, width, range, growsRight = false, scale, onResize }: {
+  label: string; width: number; range: Range; growsRight?: boolean;
+  /** Interface size: the pointer moves in the page's pixels. */
+  scale: number; onResize: (width: number) => void;
+}) {
+  const start = useRef<{ x: number; width: number } | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const by = (from: number, distance: number) => onResize(clamp(from + (growsRight ? distance : -distance), ...range));
+  const end = () => {
+    start.current = null;
+    setDragging(false);
+  };
+  return (
+    <div
+      className="rbv-divider" role="separator" aria-orientation="vertical" aria-label={label} aria-valuenow={Math.round(width)}
+      aria-valuemin={Math.round(range[0])} aria-valuemax={Math.round(range[1])} tabIndex={0} data-dragging={dragging}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        start.current = { x: e.clientX, width: clamp(width, ...range) };
+        setDragging(true);
+      }}
+      onPointerMove={(e) => start.current && by(start.current.width, (e.clientX - start.current.x) / scale)}
+      onPointerUp={end}
+      onLostPointerCapture={end}
+      onKeyDown={(e) => {
+        const step = { ArrowLeft: -16, ArrowRight: 16 }[e.key];
+        if (step === undefined) return;
+        e.preventDefault(); // the grid's keys leave it alone then
+        by(width, step);
+      }}
+    />
+  );
+}

@@ -17,7 +17,7 @@ export default defineConfig({
       {
         test: {
           name: 'chrome',
-          include: ['test/**/*.browser.test.ts'],
+          include: ['test/**/*.browser.test.{ts,tsx}'],
           browser: {
             enabled: true,
             headless: true,

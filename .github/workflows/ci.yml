@@ -55,7 +55,7 @@ jobs:
           echo "$files" | grep -Eq '^(android/|Packages/Tests/RawBoyBrowseKitTests/Fixtures/|\.github/workflows/ci\.yml$)' && android=true
           echo "$files" | grep -Eq '^(\.github/|tools/ci/)' && workflows=true
           echo "$files" | grep -Eq '^(web/|Packages/Tests/RawBoyBrowseKitTests/Fixtures/|Packages/Sources/RawBoyBrowseKit/DesignTokens\.swift$|\.github/workflows/ci\.yml$)' && web=true
-          echo "$files" | grep -Eq '^(windows/|web/package-lock\.json$|web/packages/viewer/(src/(host|imaging|kit)|test/tauri)|\.github/workflows/ci\.yml$)' && windows=true
+          echo "$files" | grep -Eq '^(windows/|web/package-lock\.json$|web/packages/viewer/(app/|src/|test/tauri/)|\.github/workflows/ci\.yml$)' && windows=true
           echo "app=$app android=$android workflows=$workflows web=$web windows=$windows"
           out "$app" "$android" "$workflows" "$web" "$windows"
 
@@ -209,13 +209,14 @@ jobs:
       - name: Clippy, without Tauri
         run: cargo clippy --locked -p rawboy-host --all-targets -- -D warnings
 
-      # First: the contract app has it built in.
-      - name: The contract test's page
+      # First: the apps have them built in.
+      - name: The pages of the Viewer and the contract test
         working-directory: web
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
         run: |
           npm ci
+          npm run build:app-page --workspace packages/viewer
           npm run build:contract-page --workspace packages/viewer
 
       - name: Clippy
@@ -227,6 +228,17 @@ jobs:
 
       - name: The web package's hosts in a real window (the FileHost contract, dialogs, quitting)
         run: cargo run --locked -p rawboy-host-contract
+
+      # One file that runs as it is: to try a pull request on a Windows computer.
+      - name: Build RawBoy Viewer
+        run: cargo build --locked --release -p rawboy-viewer
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: rawboy-viewer-windows-x64
+          path: windows/target/release/rawboy-viewer.exe
+          if-no-files-found: error
+          retention-days: 14
 
   # actionlint over the workflows (the release workflow runs rarely, so its mistakes otherwise surface on release day),
   # with shellcheck at warning level for the run scripts.

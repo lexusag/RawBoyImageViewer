@@ -1,0 +1,4 @@
+html, body, #root { height: 100%; margin: 0; overflow: hidden; background: #121212; }
+
+.settings { width: 460px; padding: 0; border: 1px solid #333338; border-radius: 12px; background: #121212; }
+.settings::backdrop { background: #000000a0; }
