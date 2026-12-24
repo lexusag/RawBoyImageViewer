@@ -1,8 +1,11 @@
 # RawBoy Viewer
 
-A fast photo viewer and culling tool for macOS and Android, from the RawBoy family. This page covers the Mac app; the
-Android app is described under [RawBoy Viewer for Android](#android) below. On the Mac the photo fills the screen; the
-controls wait at its edges:
+A fast photo viewer and culling tool for macOS, Windows and Android, from the RawBoy family. Downloads for all three are on the
+[releases page](https://github.com/lexusag/RawBoyImageViewer/releases). On the Mac and on Windows it is also the Browse mode of
+[RawBoy Desktop](https://github.com/lexusag/RawBoy).
+
+Most of this page covers the Mac app; [Windows](#windows) and [Android](#android) have their own sections below. The photo fills the
+screen; the controls wait at its edges:
 
 - **Right edge:** photo details, EXIF and histogram; *All metadata* lists every tag the file holds (EXIF, GPS, makers'
   notes, DNG, XMP, custom ones too) in groups you can fold and search, and copy
@@ -116,15 +119,21 @@ photo and the right half to the next (hold to keep going).
 
 A RAW + JPEG pair is one photo, shown from the raw.
 
-Status: early development (see [PLAN.md](PLAN.md)). 
+The plan and the decisions behind it are in [PLAN.md](PLAN.md).
 
 ## Windows
 
-RawBoy Viewer for Windows 11 does the same with the keys Windows uses (Ctrl for ⌘; F1 shows them all). Download
+RawBoy Viewer for Windows 11 does nearly the same with the keys Windows uses (Ctrl for ⌘; F1 shows them all). Download
 `RawBoy-Viewer-<version>-x64-setup.exe` from the [releases](https://github.com/lexusag/RawBoyImageViewer/releases) (`arm64` for a PC with an
 ARM processor). It isn't signed, so Windows warns: **More info**, then **Run anyway**. It installs for your user only.
 
-HEIC and AVIF need Microsoft's extensions from its Store. Videos aren't shown yet, and exports are JPEG only.
+What differs from the Mac:
+
+- HEIC and AVIF need Microsoft's extensions from its Store.
+- Videos aren't shown yet, and exports are JPEG only.
+- Raws show the camera's embedded preview. Developing them (`R`) needs RawBoy Desktop, whose Browse mode is this viewer; a raw with no
+  preview inside, such as a Pixel's, opens only there.
+- Photos go to the Recycle Bin. A network drive has none: there the app offers the folder's `_bin` instead.
 
 ## Android
 
@@ -159,6 +168,30 @@ swift test --package-path Packages        # unit tests
 ```
 
 Requires macOS 15 or later.
+
+The Windows app is a Tauri 2 shell (`windows/`, Rust) around a page in TypeScript and React (`web/packages/viewer`). On Windows 11, with
+Node.js 22 or later, Rust and the Visual Studio Build Tools:
+
+```sh
+cd web
+npm ci
+npm run build:app-page -w packages/viewer
+cd ../windows
+cargo run -p rawboy-viewer
+```
+
+The Android app is built from `android/` (see [android/README.md](android/README.md)).
+
+## Repository structure
+
+| Path | What it holds |
+| --- | --- |
+| `App/`, `Config/`, `project.yml` | The Mac app's shell and its XcodeGen project |
+| `Packages/` | The Swift packages behind it: the photo logic (`RawBoyBrowseKit`), decoding, files and the screens. RawBoy Desktop for the Mac uses them too |
+| `web/` | `@rawboy/viewer`: the same logic and screens in TypeScript, for the Windows app and RawBoy Desktop for Windows |
+| `windows/` | The Windows app and the Rust crates that give a page files, pictures and a window |
+| `android/` | The Android app |
+| `docs/`, `tools/`, `branding/` | [Releasing](docs/releasing.md), [file types](docs/file-associations.md) and [Google Play](docs/google-play.md); scripts; the logo |
 
 ## Licence
 

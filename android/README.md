@@ -1,6 +1,7 @@
 # RawBoy Viewer for Android
 
-Android prototype of RawBoy Viewer for phones and tablets, using RawBoy's Darkroom Bench design tokens.
+Android prototype of RawBoy Viewer for phones and tablets, using RawBoy's Darkroom Bench design tokens. APKs are attached to the
+[releases](https://github.com/lexusag/RawBoyImageViewer/releases).
 
 ## What's included
 
