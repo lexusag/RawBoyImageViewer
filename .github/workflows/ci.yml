@@ -38,6 +38,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
           MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+          MAIN: ${{ github.event_name == 'push' }}
         run: |
           out() { echo "app=$1" >> "$GITHUB_OUTPUT"; echo "android=$2" >> "$GITHUB_OUTPUT"; echo "workflows=$3" >> "$GITHUB_OUTPUT"; echo "web=$4" >> "$GITHUB_OUTPUT"; echo "windows=$5" >> "$GITHUB_OUTPUT"; }
           if [ "$MANUAL" = true ] || [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] ||
@@ -56,6 +57,13 @@ jobs:
           echo "$files" | grep -Eq '^(\.github/|tools/ci/)' && workflows=true
           echo "$files" | grep -Eq '^(web/|Packages/Tests/RawBoyBrowseKitTests/Fixtures/|Packages/Sources/RawBoyBrowseKit/DesignTokens\.swift$|\.github/workflows/ci\.yml$)' && web=true
           echo "$files" | grep -Eq '^(windows/|web/package-lock\.json$|web/packages/viewer/(app/|src/|test/tauri/)|\.github/workflows/ci\.yml$)' && windows=true
+          # Main gets the quick checks again, since two pull requests can pass apart and fail together. The Mac and Windows jobs ran
+          # in the pull request, and releases build both apps: on main only the Windows one, when its cache has to be made anew
+          # (pull requests can only take caches of main; one gone for another reason comes back with "Run workflow" on main).
+          if [ "$MAIN" = true ]; then
+            app=false; windows=false
+            echo "$files" | grep -Eq '^(windows/Cargo\.lock|\.github/workflows/ci\.yml)$' && windows=true
+          fi
           echo "app=$app android=$android workflows=$workflows web=$web windows=$windows"
           out "$app" "$android" "$workflows" "$web" "$windows"
 
@@ -184,18 +192,26 @@ jobs:
     if: needs.changes.outputs.windows == 'true'
     runs-on: windows-latest
     timeout-minutes: 25
+    # Of no use on a machine that starts anew each time, and much of what the cache would hold.
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
     defaults:
       run:
         working-directory: windows
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      # Saved on main only (below): a pull request's caches are of no use to others, and push them out of the repository's 10 GB.
+      # Main starts empty when the crates change, or the cache would grow with each change.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        id: crates
         with:
           path: |
             ~/.cargo/registry
             windows/target
-          key: windows-rust-${{ hashFiles('windows/Cargo.lock') }}
+          key: windows-rust-2-${{ hashFiles('windows/Cargo.lock') }}
+          restore-keys: ${{ github.ref != 'refs/heads/main' && 'windows-rust-2-' || '' }}
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
@@ -230,11 +246,21 @@ jobs:
         run: cargo run --locked -p rawboy-host-contract
 
       # A debug build, made with the tests.
+      - name: The app
+        run: cargo build --locked -p rawboy-viewer
+
+      # Before the app runs: a step that fails there needn't cost the next run its crates. The same paths as above.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        if: github.ref == 'refs/heads/main' && steps.crates.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            windows/target
+          key: ${{ steps.crates.outputs.cache-primary-key }}
+
       - name: Cull a folder in the app
         timeout-minutes: 10
-        run: |
-          cargo build --locked -p rawboy-viewer
-          node tools/smoke.mjs target/debug/rawboy-viewer.exe
+        run: node tools/smoke.mjs target/debug/rawboy-viewer.exe
 
   # actionlint over the workflows (the release workflow runs rarely, so its mistakes otherwise surface on release day),
   # with shellcheck at warning level for the run scripts.
