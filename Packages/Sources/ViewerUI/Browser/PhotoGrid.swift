@@ -383,8 +383,17 @@ struct FolderMenu: View {
         }
         Button("New Folder…") { app.newFolder(in: url) }
         Button("Rename…") { app.renameFolder(url) }
-        SendToMenu(app: app, folder: url)
         // In the grid, the selected folders (and photos) go together; in the sidebar, just this folder.
+        if ViewerHost.handOff.canSendToPacker {
+            Button("Send to RawBoy Packer") {
+                if trash != nil, browser.selectedFolders.contains(url) {
+                    app.sendBrowserSelectionToPacker()
+                } else {
+                    app.sendToPacker([], folders: [url])
+                }
+            }
+        }
+        SendToMenu(app: app, folder: url)
         Button("Export…") {
             if trash != nil, browser.selectedFolders.contains(url) {
                 app.exportBrowserSelection()
