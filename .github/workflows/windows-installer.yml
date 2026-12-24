@@ -50,14 +50,7 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: |
-            ~/.cargo/registry
-            windows/target
-          key: windows-installer-${{ matrix.arch }}-${{ hashFiles('windows/Cargo.lock') }}
-          restore-keys: windows-installer-${{ matrix.arch }}-
-
+      # The crates aren't cached: only releases build this, and caches of this size push the others out.
       - name: The page
         working-directory: web
         env:
@@ -96,7 +89,6 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.WINDOWS_UPDATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.WINDOWS_UPDATE_KEY_PASSWORD }}
         run: |
-          rm -rf ../target/${{ matrix.target }}/release/bundle # an older version's, from the cache
           rustup target add ${{ matrix.target }}
           npx --yes @tauri-apps/cli@2.13.1 build --ci --target ${{ matrix.target }} --config "$RUNNER_TEMP/build.json"
           ls -l ../target/${{ matrix.target }}/release/bundle/nsis

@@ -293,6 +293,9 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
   `tools/ci/select-xcode.sh` (a copy of RawBoy's; the `XCODE_VERSION` repo variable pins it, same value in both repos),
   so the Viewer is checked with the Xcode RawBoy Desktop builds it with. Actions are pinned to commit SHAs (Dependabot
   updates them); release secrets go to the steps that use them, never a job's `env`.
+  On main only the quick jobs run; the Windows one only when its cache has to be made anew, the Mac ones never.
+  Caches: 10 GB for the whole repository, so the Windows job's crates (gigabytes) are saved on main only and the installers' not at all.
+  `rerun-lost-jobs.yml` starts jobs of `CI` and `Release` again that GitHub had no runner for (cancelled without a step), twice at most.
 - Real raw test files go in `.raw/` (git-ignored), as in RawBoy.
 
 - `tools/smoke.sh <folder> [steps]`: opens a folder in the debug build through LaunchServices, steps through photos
