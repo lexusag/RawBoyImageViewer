@@ -19,6 +19,8 @@ export interface Picture {
   readonly pixels: Uint8Array<ArrayBuffer> | ImageBitmap;
   /** The camera's own small picture of a raw, which stands in for it: too small for the screen, but quick and as the camera saw it. */
   readonly standsIn?: boolean;
+  /** Made from the raw itself, not a picture that was inside it. */
+  readonly isDeveloped?: boolean;
   release(): void;
 }
 

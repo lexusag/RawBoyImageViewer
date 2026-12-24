@@ -1,6 +1,6 @@
 # RawBoy Viewer — Plan
 
-A fast photo viewer and culling tool that you mostly drive with the mouse. It comes to macOS first and Windows later, and it supports touch.
+A fast photo viewer and culling tool that you mostly drive with the mouse. It came to macOS first and then to Windows, and it supports touch.
 It is part of the RawBoy family (repo `lexusag/RawBoy`). It follows RawBoy's design system and file formats, so that a
 future **RawBoy desktop** can reuse it as its browser, the way RawBoy Web has a Browser tab.
 
@@ -13,7 +13,7 @@ future **RawBoy desktop** can reuse it as its browser, the way RawBoy Web has a 
 | Topic | Decision |
 |---|---|
 | Name | **RawBoy Viewer**, bundle id `app.rawboy.viewer` (follows the `app.rawboy.*` scheme) |
-| Stack | Native Swift (SwiftUI + AppKit where needed), XcodeGen, one local Swift package. Windows port comes later. |
+| Stack | Native Swift (SwiftUI + AppKit where needed), XcodeGen, one local Swift package. Windows: Tauri 2 and TypeScript (§8). |
 | Minimum OS | macOS 15+ |
 | Distribution | Direct download: a DMG from this repository's GitHub Releases, with Sparkle auto-updates. No sandbox. Notarized once the owner joins the paid Apple Developer Program; until then signed with the free Personal Team (others open it with right-click › Open). |
 | Repository and licence | Public; MIT |
@@ -118,7 +118,7 @@ Help (`⌘/` or `?`).
 ### Touch and trackpad
 Rule: **nothing works by hover only.** Every hover reveal also has a key.
 
-| Action | Mouse | Trackpad (Mac) | Touchscreen (Windows later) |
+| Action | Mouse | Trackpad (Mac) | Touchscreen (Windows) |
 |---|---|---|---|
 | Next / prev | bottom band, wheel | two-finger swipe | horizontal swipe |
 | Zoom | wheel (zoomed in), double-click, hold | pinch, smart-zoom double-tap | pinch, double-tap |
@@ -290,7 +290,7 @@ RawBoyImageViewer/
 | M8 ✅ | Ship | Settings, Help, VoiceOver, Reduce Motion, icon, `tools/release.sh` |
 | After M8 ✅ | Owner's requests | Folder watching; crop in RawBoy's fields; subfolder tiles, favourites, hold-to-zoom, Return to the browser, fuller EXIF, filmstrip wheel, portrait thumbnails (from trying the app); MIT; public repo; Personal Team signing; Sparkle; **v0.1 pre-release** |
 | Later | RawBoy desktop | `E` opens RawBoy Desktop (`app.rawboy.desktop`) when installed ✅. Still to do: move RawBoyBrowseKit into the RawBoy repo; real preview through RawBoy's engine; Send to Auto |
-| Later | Windows | Port the UI. RawBoyBrowseKit serves as the portable spec. Plan: RawBoy's [docs/windows-port.md](https://github.com/lexusag/RawBoy/blob/main/docs/windows-port.md) (Tauri 2 + a TypeScript port of the Kit and ViewerUI, kept here under MIT) |
+| Windows ✅ | RawBoy Viewer for Windows | Out since 0.7.6, unsigned: Tauri 2 + a TypeScript port of the Kit and ViewerUI (`web/`, `windows/`). Plan: RawBoy's [docs/windows-port.md](https://github.com/lexusag/RawBoy/blob/main/docs/windows-port.md). Still to do: videos, once they are finished on the Mac |
 
 ---
 
@@ -317,4 +317,4 @@ RawBoyImageViewer/
 4. A tiled canvas, if 1:1 panning on very large files stutters.
 5. Zero-copy (IOSurface) display, to remove the remaining 0–50 ms when showing a photo; colours must be checked by eye.
 6. JPEG XL previews from RawBoy's parser (`findJxlPreview`), instead of ImageIO decoding those DNGs.
-7. The Windows port, and RawBoy desktop (above).
+7. RawBoy desktop (above), and videos on Windows.

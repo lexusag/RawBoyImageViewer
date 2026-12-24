@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import { ImageStore, type PictureRequest } from '../../src/imaging/index.ts';
+import { ImageStore, type ImageKind, type PictureRequest } from '../../src/imaging/index.ts';
 import { memoryHosts, raf } from './fakes.ts';
 
 let hosts: ReturnType<typeof memoryHosts>;
@@ -191,7 +191,7 @@ test("shows the camera's JPEG of a raw where it is large enough", async () => {
   await files.writeFileAtomic('C:\\small.raf', raf(1920, 1280));
   await files.writeFileAtomic('C:\\none.dng', new Uint8Array(64));
   const store = new ImageStore({ ...hosts, raws: pictures }, { previewPixels: 3840 });
-  const last = async (path: string, kind: 'preview' | 'full', orientation?: number) => {
+  const last = async (path: string, kind: ImageKind, orientation?: number) => {
     await store.image(path, kind, orientation);
     return pictures.asked.at(-1)!.request;
   };
@@ -199,7 +199,13 @@ test("shows the camera's JPEG of a raw where it is large enough", async () => {
   // The JPEG's own orientation, unless a sidecar has one.
   expect(await last('C:\\large.raf', 'preview')).toEqual({ part, maxPixels: 3840, orientation: 8 });
   expect(await last('C:\\large.raf', 'preview', 3)).toEqual({ part, maxPixels: 3840, orientation: 3 });
-  expect(await last('C:\\large.raf', 'full')).toEqual({ developed: true });
+  // So it stays when zoomed in: nothing is developed.
+  expect(await last('C:\\large.raf', 'full')).toEqual({ part, orientation: 8 });
+  expect(await last('C:\\large.raf', 'full', 3)).toEqual({ part, orientation: 3 });
+  expect(store.cached('C:\\large.raf', 'full')!.isDeveloped).toBe(false);
+  expect(await last('C:\\large.raf', 'developedFull')).toEqual({ developed: true });
+  expect(await last('C:\\small.raf', 'full')).toEqual({ developed: true });
+  expect(store.cached('C:\\small.raf', 'full')!.isDeveloped).toBe(true);
   expect(await last('C:\\small.raf', 'preview')).toEqual({ developed: true, maxPixels: 3840 });
   expect(await last('C:\\none.dng', 'preview')).toEqual({ developed: true, maxPixels: 3840 });
 

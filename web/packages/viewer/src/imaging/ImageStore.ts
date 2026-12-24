@@ -1,9 +1,12 @@
 import { LRUCache } from '../kit/index.ts';
-import { loadDeveloped, loadFullResolution, loadPreview, type ImagingHosts, type LoadOptions } from './ImageLoader.ts';
+import { loadDeveloped, loadFull, loadPreview, type ImagingHosts, type LoadOptions } from './ImageLoader.ts';
 import { LoadedImage } from './LoadedImage.ts';
 import type { Picture } from './Pictures.ts';
 
-/** `developed`: a raw developed as shot at screen size ("real preview"); `developedFull`: the same at full size. */
+/**
+ * `full`: every pixel of the picture that `preview` shows, which for most raws is the camera's; `developed`: a raw developed as shot at screen size ("real preview");
+ * `developedFull`: the same at full size.
+ */
 export type ImageKind = 'preview' | 'full' | 'developed' | 'developedFull';
 
 /** One photo to load ahead; [orientation] is a sidecar's, left out when it sets none. */
@@ -160,7 +163,7 @@ export class ImageStore {
     const maxPixels = this.pixels;
     switch (kind) {
       case 'preview': return loadPreview(this.hosts, path, { maxPixels, orientation }, options);
-      case 'full': return loadFullResolution(this.hosts, path, orientation, options);
+      case 'full': return loadFull(this.hosts, path, orientation, options);
       case 'developed': return loadDeveloped(this.hosts, path, { maxPixels, orientation }, options);
       case 'developedFull': return loadDeveloped(this.hosts, path, { orientation }, options);
     }

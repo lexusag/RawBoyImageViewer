@@ -145,7 +145,7 @@ The full list, build steps and signing are in [android/README.md](android/README
 
 `tools/release.sh <version>` makes a DMG; signing and notarizing need a Developer ID: see
 [docs/releasing.md](docs/releasing.md). A pull request merged with a `release:patch`, `release:minor` or `release:major` label starts the Create release workflow, which
-publishes the Mac DMG and the Android APK; Google Play uploads are a separate, manual workflow ([docs/google-play.md](docs/google-play.md)).
+publishes the Mac DMG, the Windows installers and the Android APK; Google Play uploads are a separate, manual workflow ([docs/google-play.md](docs/google-play.md)).
 
 ## Building
 
