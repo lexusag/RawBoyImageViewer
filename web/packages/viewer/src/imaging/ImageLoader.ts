@@ -35,6 +35,13 @@ function developer({ raws }: ImagingHosts, { signal, mayDevelop = true }: LoadOp
   return raws;
 }
 
+/** The raw at [path] from [raws], marked as such. */
+async function develop(raws: RawDeveloper, path: string, request: Omit<PictureRequest, 'part'>, signal?: AbortSignal): Promise<Picture> {
+  const picture = await raws.develop(path, request, signal);
+  const { width, height, fullWidth, fullHeight, pixels } = picture;
+  return { width, height, fullWidth, fullHeight, pixels, isDeveloped: true, release: () => picture.release() };
+}
+
 /** The largest JPEG in the raw at [path], and the orientation to show it in; [size] in bytes saves asking for it. */
 export async function embeddedPreview(files: FileHost, path: string, size?: number | null) {
   const bytes = size ?? (await files.stat(path)).size ?? 0;
@@ -94,7 +101,7 @@ export async function loadPreview(
     }
     const raws = developer(hosts, options)!;
     try {
-      return await raws.develop(path, { maxPixels, orientation }, signal);
+      return await develop(raws, path, { maxPixels, orientation }, signal);
     } catch (e) {
       // A small picture is better than none.
       if (!embedded || signal?.aborted) throw e;
@@ -109,7 +116,7 @@ export async function loadFullResolution(hosts: ImagingHosts, path: string, orie
   const { files, pictures } = hosts;
   if (typeOf(files, path) !== 'raw') return pictures.decode(path, { orientation });
   const raws = developer(hosts, options);
-  if (raws) return raws.develop(path, { orientation }, options.signal);
+  if (raws) return develop(raws, path, { orientation }, options.signal);
   const embedded = await embeddedPreview(files, path);
   if (!embedded) throw noPicture(path);
   return pictures.decode(path, { part: partOf(embedded.preview), orientation: orientation ?? embedded.orientation });
@@ -121,7 +128,22 @@ export async function loadDeveloped(
 ): Promise<Picture> {
   const raws = developer(hosts, options);
   if (!raws) throw new HostError('unsupported', 'Nothing here develops raws');
-  return raws.develop(path, request, options.signal);
+  return develop(raws, path, request, options.signal);
+}
+
+/**
+ * Every pixel of what [loadPreview] shows, for zooming in: a large enough JPEG of the camera's stays the camera's, which takes
+ * a moment where developing takes seconds, and doesn't change the colours. Only other raws are developed.
+ */
+export async function loadFull(hosts: ImagingHosts, path: string, orientation?: number, options: LoadOptions = {}): Promise<Picture> {
+  const { files, pictures, raws } = hosts;
+  if (raws && typeOf(files, path) === 'raw') {
+    const embedded = await embeddedPreview(files, path);
+    if (embedded && Math.max(embedded.preview.width, embedded.preview.height) >= MIN_EMBEDDED_PREVIEW) {
+      return pictures.decode(path, { part: partOf(embedded.preview), orientation: orientation ?? embedded.orientation });
+    }
+  }
+  return loadFullResolution(hosts, path, orientation, options);
 }
 
 export const typeOf = (files: FileHost, path: string) => PhotoFileType.of(files.paths.name(path));

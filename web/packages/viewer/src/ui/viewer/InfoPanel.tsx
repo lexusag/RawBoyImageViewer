@@ -93,16 +93,20 @@ function FileFacts({ photo }: { photo: BrowsePhoto }) {
   );
 }
 
+/** With camera previews on ([isWanted] false), a raw is developed when it holds no picture that is large enough. */
+const shownFromRaw = (isWanted: boolean) => (isWanted ? 'The raw, developed (R)' : 'The raw, developed: its embedded picture is missing or too small');
+
 function ImageFacts({ photo, metadata }: { photo: BrowsePhoto; metadata: PhotoMetadata | null }) {
   const { viewer } = useApp().app;
   const { shown, shownSize } = viewer;
-  const size = shown?.photo.id === photo.id ? (viewer.full ?? shown.preview).fullSize : undefined;
+  const image = shown?.photo.id === photo.id ? (viewer.full ?? shown.preview) : undefined;
+  const size = image?.fullSize;
   const isCropped = shown !== null && !CropRect.isFull(shown.crop);
   return (
     <Facts title="Image">
       <Fact label="Size">{size && dimensions(size)}</Fact>
       <Fact label="Cropped">{isCropped && shownSize && dimensions(shownSize)}</Fact>
-      {photo.type === 'raw' && <Fact label="Shown from">{viewer.realPreview ? 'The raw, developed (R)' : 'The camera’s embedded JPEG'}</Fact>}
+      {photo.type === 'raw' && image && <Fact label="Shown from">{image.isDeveloped ? shownFromRaw(viewer.realPreview) : 'The camera’s embedded picture'}</Fact>}
       <Fact label="Colour profile">{metadata?.colourProfile}</Fact>
       <Fact label="Bit depth">{metadata?.bitDepth && `${metadata.bitDepth} bits per channel`}</Fact>
     </Facts>

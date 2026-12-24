@@ -139,7 +139,8 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
       what a `RawDeveloper` (the app's) gives: `preview` is a picture inside that only the app can decode (JPEG XL), `develop` the raw as shot. Thumbnails
       made that way go to the disk cache through `PictureHost.keepThumbnail`.
     - A camera's JPEG of 1024 to 2559 px stands in for a raw that would have to be developed (`standsIn`; the Mac decodes those, quickly): at fit it
-      stays, zooming in develops. Only where the EXIF says the raw's size.
+      stays, zooming in develops. Only where the EXIF says the raw's size. A larger one stays when zoomed in or cropped too (`loadFull`); R develops,
+      and so does exporting (`loadFullResolution`).
     - Developing takes seconds and the whole processor: who asks passes a signal and aborts it when the photo is passed, and only the next photo is
       developed ahead.
     - An orientation passed along is always the photo's whole one (a sidecar's, or a raw's own), not a turn on top.

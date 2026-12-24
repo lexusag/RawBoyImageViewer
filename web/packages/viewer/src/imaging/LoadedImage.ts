@@ -16,6 +16,8 @@ export class LoadedImage {
   readonly isFullResolution: boolean;
   /** `Picture.standsIn`. */
   readonly standsIn: boolean;
+  /** `Picture.isDeveloped`. */
+  readonly isDeveloped: boolean;
   private holders = 0;
 
   constructor(private readonly picture: Picture) {
@@ -25,6 +27,7 @@ export class LoadedImage {
     this.fullSize = { width: picture.fullWidth, height: picture.fullHeight };
     this.isFullResolution = Math.max(picture.width, picture.height) >= Math.max(picture.fullWidth, picture.fullHeight);
     this.standsIn = picture.standsIn ?? false;
+    this.isDeveloped = picture.isDeveloped ?? false;
   }
 
   /** The bytes it takes. */
