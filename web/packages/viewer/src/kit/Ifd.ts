@@ -1,5 +1,6 @@
 import { ascii, u16, u32, u8, type ByteSource } from './ByteSource.ts';
 import { boxes, CANON_UUID, isTiff } from './EmbeddedPreview.ts';
+import type { Size2D } from './Geometry.ts';
 
 /** An IFD of the TIFF structure at [base], which its offsets count from. */
 export interface Ifd {
@@ -144,6 +145,64 @@ export async function photoIfds(source: ByteSource): Promise<PhotoIfds> {
   if (ascii(head, 4, 8) === 'ftyp') return cr3Ifds(source);
   if (isTiff(head)) return tiffIfds(source, 0);
   return jpegIfds(source, 0);
+}
+
+const TAG_WIDTH = 256;
+const TAG_HEIGHT = 257;
+const TAG_PHOTOMETRIC = 262;
+const TAG_SUB_IFDS = 330;
+const TAG_DEFAULT_CROP_SIZE = 50720;
+const TAG_PIXEL_X = 0xa002;
+const TAG_PIXEL_Y = 0xa003;
+/** What PhotometricInterpretation is for sensor data: with its colour filters, or a DNG's Linear Raw. */
+const SENSOR_DATA = [32803, 34892];
+/** A RAF's tag for the size without the sensor's borders: height, then width. */
+const RAF_CROPPED_SIZE = 0x111;
+
+/**
+ * The size of the raw picture in [source], before it is turned: a RAF's or a DNG's own word for it, since their EXIF has none
+ * or gives the embedded JPEG's; else what the EXIF says. Null where nothing does.
+ */
+export async function rawSize(source: ByteSource): Promise<Size2D | null> {
+  const head = await source.read(0, 16);
+  const own = ascii(head, 0, 15) === 'FUJIFILMCCD-RAW' ? await rafSize(source) : isTiff(head) ? await sensorDataSize(source) : null;
+  if (own) return own;
+  const { exif } = await photoIfds(source);
+  return sizeOf((await numbers(source, exif, TAG_PIXEL_X))[0], (await numbers(source, exif, TAG_PIXEL_Y))[0]);
+}
+
+const sizeOf = (width = 0, height = 0): Size2D | null => (width > 0 && height > 0 ? { width, height } : null);
+
+async function numbers(source: ByteSource, ifd: Ifd | null, tag: number): Promise<number[]> {
+  const value = await ifdValue(source, ifd, tag);
+  return value ? ifdNumbers(value, ifd!.le) : [];
+}
+
+/** From the list of tags that a RAF has beside its JPEG. */
+async function rafSize(source: ByteSource): Promise<Size2D | null> {
+  let at = u32(await source.read(92, 4), 0, false);
+  const count = Math.min(u32(await source.read(at, 4), 0, false), 255);
+  at += 4;
+  for (let i = 0; i < count && at + 8 <= source.size; i++) {
+    const b = await source.read(at, 8);
+    if (u16(b, 0, false) === RAF_CROPPED_SIZE) return sizeOf(u16(b, 6, false), u16(b, 4, false));
+    at += 4 + u16(b, 2, false);
+  }
+  return null;
+}
+
+/** Of the IFD with a DNG's sensor data, which is IFD0 or one of its SubIFDs; previews have others. */
+async function sensorDataSize(source: ByteSource): Promise<Size2D | null> {
+  const ifd0 = await firstIfd(source, 0);
+  if (!ifd0) return null;
+  const inside = (await numbers(source, ifd0, TAG_SUB_IFDS)).slice(0, 16).map((at) => readIfd(source, 0, at, ifd0.le));
+  for (const ifd of [ifd0, ...(await Promise.all(inside))]) {
+    if (!SENSOR_DATA.includes((await numbers(source, ifd, TAG_PHOTOMETRIC))[0])) continue;
+    const [width, height] = await numbers(source, ifd, TAG_DEFAULT_CROP_SIZE);
+    return sizeOf(Math.round(width), Math.round(height))
+      ?? sizeOf((await numbers(source, ifd, TAG_WIDTH))[0], (await numbers(source, ifd, TAG_HEIGHT))[0]);
+  }
+  return null;
 }
 
 /** Reads the value [at] a place of the bytes, by TIFF type. */

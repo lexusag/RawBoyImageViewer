@@ -13,7 +13,7 @@ export { ExifFormat } from './ExifFormat.ts';
 export { Point2D, Rect2D, Size2D } from './Geometry.ts';
 export { ClipWarning, Histogram, type ClipPixel, type Pixels } from './Histogram.ts';
 export {
-  ifdNumbers, ifdValue, jpegSegments, photoIfds, tiffIfds, type Ifd, type IfdValue, type JpegSegment, type PhotoIfds,
+  ifdNumbers, ifdValue, jpegSegments, photoIfds, rawSize, tiffIfds, type Ifd, type IfdValue, type JpegSegment, type PhotoIfds,
 } from './Ifd.ts';
 export { LRUCache } from './LRUCache.ts';
 export { Orientation } from './Orientation.ts';

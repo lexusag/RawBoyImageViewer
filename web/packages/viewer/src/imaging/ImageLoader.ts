@@ -1,6 +1,6 @@
 import type { FileHost } from '../host/FileHost.ts';
 import { HostError } from '../host/HostError.ts';
-import { EmbeddedPreviews, FileSource, ifdNumbers, ifdValue, Orientation, photoIfds, PhotoFileType, type EmbeddedPreview, type Ifd, type Size2D } from '../kit/index.ts';
+import { EmbeddedPreviews, FileSource, Orientation, PhotoFileType, rawSize, type EmbeddedPreview, type Size2D } from '../kit/index.ts';
 import type { Picture, PictureHost, PictureRequest, RawDeveloper } from './Pictures.ts';
 
 /** What reading photos takes; [raws] only where the app can develop them. */
@@ -55,21 +55,11 @@ const orientationOf = ({ jpegOrientation, rawOrientation }: EmbeddedPreview) => 
 /** The part of a raw that is its [preview]. */
 export const partOf = ({ offset, length }: EmbeddedPreview) => ({ offset, length });
 
-/** The size of the raw at [path] as shown in [orientation], from its EXIF; null where that doesn't say. */
-async function sizeInExif(files: FileHost, path: string, orientation: number): Promise<Size2D | null> {
-  const source = new FileSource((await files.stat(path)).size ?? 0, (start, length) => files.readRange(path, start, length));
-  const { exif } = await photoIfds(source);
-  const number = async (ifd: Ifd | null, tag: number) => {
-    const value = await ifdValue(source, ifd, tag);
-    return (value && ifdNumbers(value, ifd!.le)[0]) ?? 0;
-  };
-  const [width, height] = [await number(exif, PIXEL_X_DIMENSION), await number(exif, PIXEL_Y_DIMENSION)];
-  if (width === 0 || height === 0) return null;
-  return Orientation.isQuarterTurned(Orientation.fromExif(orientation)) ? { width: height, height: width } : { width, height };
+/** The size of the raw at [path] as shown in [orientation]; null where the file doesn't say. */
+async function sizeOfRaw(files: FileHost, path: string, orientation: number): Promise<Size2D | null> {
+  const size = await rawSize(new FileSource((await files.stat(path)).size ?? 0, (start, length) => files.readRange(path, start, length)));
+  return size && Orientation.isQuarterTurned(Orientation.fromExif(orientation)) ? { width: size.height, height: size.width } : size;
 }
-
-const PIXEL_X_DIMENSION = 0xa002;
-const PIXEL_Y_DIMENSION = 0xa003;
 
 /**
  * A photo at screen size: its longest edge is at most [maxPixels]. Raws show the camera's JPEG where it is large enough, or
@@ -91,7 +81,7 @@ export async function loadPreview(
     if (own && Math.max(own.fullWidth, own.fullHeight) >= Math.min(maxPixels, MIN_EMBEDDED_PREVIEW)) return own;
     own?.release();
     if (embedded && edge >= MIN_STAND_IN) {
-      const size = await sizeInExif(files, path, orientation ?? embedded.orientation).catch(() => null);
+      const size = await sizeOfRaw(files, path, orientation ?? embedded.orientation).catch(() => null);
       // Without the raw's size, zooming in would end at the JPEG's.
       if (size && Math.max(size.width, size.height) > edge) {
         const picture = await showEmbedded(embedded);
