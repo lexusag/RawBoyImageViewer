@@ -296,6 +296,7 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
   On main only the quick jobs run; the Windows one only when its cache has to be made anew, the Mac ones never.
   Caches: 10 GB for the whole repository, so the Windows job's crates (gigabytes) are saved on main only and the installers' not at all.
   `rerun-lost-jobs.yml` starts jobs of `CI` and `Release` again that GitHub had no runner for (cancelled without a step), twice at most.
+  GitHub tells it only of `CI`: `Release` is started with GitHub's token, so its last job (`lost`) dispatches it.
 - Real raw test files go in `.raw/` (git-ignored), as in RawBoy.
 
 - `tools/smoke.sh <folder> [steps]`: opens a folder in the debug build through LaunchServices, steps through photos
