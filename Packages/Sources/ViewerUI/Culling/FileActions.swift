@@ -21,14 +21,31 @@ extension AppModel {
         return browser.ratingTargets
     }
 
+    /// The selected subfolders that go to the Packer with the raws; none from the viewer, which acts on its own photo.
+    var packerFolders: [URL] {
+        viewer.isOpen && viewerIsKey ? [] : browser.selectedFolders
+    }
+
+    /// Whether Send to RawBoy Packer has something to take among [ids]: a raw, or a selected folder.
+    func hasPackerTargets(_ ids: [String]) -> Bool {
+        ids.contains { PhotoFileType(fileName: $0) == .raw } || !packerFolders.isEmpty
+    }
+
     func perform(_ action: FileAction, _ ids: [String]? = nil) {
         var ids = ids ?? actionTargets
         // A collage wants several photos: from the viewer, which acts on one, take the browser's selection.
         if action == .collage, ids.count < 2, browser.ratingTargets.count > 1 { ids = browser.ratingTargets }
         guard let folder = browser.folder else { return }
-        // Export also takes whole folders: the selected subfolders, with the photos in them.
+        // Export and the Packer also take whole folders: the selected subfolders, with the photos in them.
         // Not from the viewer, which acts on its own photo only.
-        let folders = action == .export && !viewer.isOpen ? browser.selectedFolders : []
+        let folders: [URL] =
+            switch action {
+            case .export: viewer.isOpen ? [] : browser.selectedFolders
+            case .sendToPacker: packerFolders
+            default: []
+            }
+        // With folders selected, only the selected photos go with them, not the one `ratingTargets` falls back to.
+        if action == .sendToPacker, !folders.isEmpty { ids = ids.filter(browser.selection.contains) }
         guard !ids.isEmpty || !folders.isEmpty else { return }
         switch action {
         case .collage: showCollage(ids, folder)
@@ -39,7 +56,7 @@ extension AppModel {
         case .share: share(ids, folder)
         case .sendToAuto(let how): sendToAuto(ids.map { folder.appendingPathComponent($0) }, as: how)
         case .sendToVideo: sendToVideo(ids.map { folder.appendingPathComponent($0) })
-        case .sendToPacker: sendToPacker(ids.map { folder.appendingPathComponent($0) })
+        case .sendToPacker: sendToPacker(ids.map { folder.appendingPathComponent($0) }, folders: folders)
         case .sendTo(let path): send(ids.map { folder.appendingPathComponent($0) }, to: URL(fileURLWithPath: path))
         }
     }
@@ -105,6 +122,13 @@ extension AppModel {
     func exportFolders(_ folders: [URL]) {
         guard let folder = folders.first ?? browser.folder else { return }
         showExportSheet([], folder, folders: folders)
+    }
+
+    /// Send to RawBoy Packer on the browser's selection: its raws and its folders (right-click a selected folder tile).
+    func sendBrowserSelectionToPacker() {
+        guard let folder = browser.folder else { return }
+        let ids = browser.ratingTargets.filter(browser.selection.contains)
+        sendToPacker(ids.map { folder.appendingPathComponent($0) }, folders: browser.selectedFolders)
     }
 
     /// Export… on the browser's selection: its photos and its folders (right-click a selected folder tile).
@@ -613,11 +637,12 @@ extension AppModel {
         }
     }
 
-    /// Adds the raws among [urls] to RawBoy Desktop's Packer; other files are left out. Folders go as they are: the
-    /// Packer takes the raws in them (and in their subfolders).
-    func sendToPacker(_ urls: [URL], folders: Bool = false) {
-        let raws = urls.filter { folders || PhotoFileType(fileName: $0.lastPathComponent) == .raw }
-        guard !raws.isEmpty else {
+    /// Adds the raws among [urls], and [folders], to RawBoy Desktop's Packer; other files are left out. Folders go as
+    /// they are: the Packer takes the raws in them (and in their subfolders).
+    func sendToPacker(_ urls: [URL], folders: [URL] = []) {
+        let raws = urls.filter { PhotoFileType(fileName: $0.lastPathComponent) == .raw }
+        let all = folders + raws
+        guard !all.isEmpty else {
             say("No raws selected")
             return
         }
@@ -627,13 +652,19 @@ extension AppModel {
         }
         Task { @MainActor in
             do {
-                try await ViewerHost.handOff.sendToPacker(raws)
-                let what: String
-                if folders {
-                    what = "the folder"
-                } else {
-                    what = raws.count == 1 ? raws[0].lastPathComponent : "\(raws.count) raws"
+                try await ViewerHost.handOff.sendToPacker(all)
+                var parts: [String] = []
+                if folders.count == 1 {
+                    parts.append(folders[0].lastPathComponent)
+                } else if folders.count > 1 {
+                    parts.append("\(folders.count) folders")
                 }
+                if raws.count == 1 {
+                    parts.append(raws[0].lastPathComponent)
+                } else if raws.count > 1 {
+                    parts.append("\(raws.count) raws")
+                }
+                let what = parts.joined(separator: " and ")
                 say("Sent \(what) to RawBoy Packer")
             } catch {
                 say("Couldn't open RawBoy Desktop")

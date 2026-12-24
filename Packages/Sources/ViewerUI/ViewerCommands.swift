@@ -187,7 +187,7 @@ public struct ViewerPhotoCommands: Commands {
                 Button("Send to RawBoy Packer") { app.perform(.sendToPacker) }
                     .disabled(
                         !ViewerHost.handOff.canSendToPacker
-                            || !app.actionTargets.contains { PhotoFileType(fileName: $0) == .raw })
+                            || !app.hasPackerTargets(app.actionTargets))
                 Divider()
                 // Here, not in `ViewerCommands`: a host that adds only this menu (RawBoy Desktop) gets ⌘⌫ too.
                 Button("Move to Trash…") { app.moveToTrash() }

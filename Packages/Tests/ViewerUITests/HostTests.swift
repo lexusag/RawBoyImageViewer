@@ -132,6 +132,19 @@ struct HostTests {
         #expect(sent.values["raws"] as? [String] == ["a.RAF", "d.ARW"])
     }
 
+    @Test func foldersGoToThePackerWithTheRaws() async throws {
+        let sent = Memory()
+        let old = ViewerHost.handOff
+        ViewerHost.handOff = RecordingHandOff(sent: sent)
+        defer { ViewerHost.handOff = old }
+        let app = withStore(Memory()) { AppModel() }
+        app.sendToPacker(
+            ["/p/a.RAF", "/p/b.jpg"].map { URL(fileURLWithPath: $0) },
+            folders: ["/p/one", "/p/two"].map { URL(fileURLWithPath: $0) })
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(sent.values["raws"] as? [String] == ["one", "two", "a.RAF"])
+    }
+
     @Test func theEditorKeyOpensThePhotoInTheHostsOwnEditor() async throws {
         let sent = Memory()
         let old = ViewerHost.handOff

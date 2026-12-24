@@ -28,9 +28,6 @@ struct SendToMenu: View {
                     }
                 }
             }
-            if let folder, ViewerHost.handOff.canSendToPacker {
-                Button("RawBoy Packer") { app.sendToPacker([folder], folders: true) }
-            }
             if apps.isEmpty { Text("No apps yet: add them in Settings") }
         }
     }
@@ -51,7 +48,7 @@ struct EditorAndAutoMenu: View {
         if hasPhoto {
             Button("Send to \(app.viewer.model.editor.name)") { app.openInEditor(ids) }
         }
-        if ids.contains(where: { PhotoFileType(fileName: $0) == .raw }), ViewerHost.handOff.canSendToPacker {
+        if app.hasPackerTargets(ids), ViewerHost.handOff.canSendToPacker {
             Button("Send to RawBoy Packer") { app.perform(.sendToPacker, ids) }
         }
         if hasPhoto, ViewerHost.handOff.canSendToAuto {
