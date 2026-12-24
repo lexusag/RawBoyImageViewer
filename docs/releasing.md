@@ -109,7 +109,9 @@ login keychain:** without that key, installed copies can't take updates.
 
 `.github/workflows/release.yml` runs when a GitHub release is published (or by hand from the Actions tab, giving the
 tag). It checks out the tag, runs `tools/release.sh <version>` on a macOS runner, verifies the app inside the DMG, and
-attaches the DMG to the release. Create the release first (tag `v<version>`, notes from `docs/releases/v<version>.md`),
+attaches the DMG to the release. When nothing the app is made from changed since the tag the last DMG was built for, that
+DMG is attached instead, under its old name, and the feed stays as it is; the run's summary says which. To build it anyway
+(a new certificate, for example), run the workflow by hand with `force`. Create the release first (tag `v<version>`, notes from `docs/releases/v<version>.md`),
 without `PUBLISH=1`:
 ```sh
 gh release create v0.2 --title "RawBoy Viewer 0.2" --notes-file docs/releases/v0.2.md --prerelease
@@ -151,6 +153,7 @@ identity directly from the imported `.p12`.
 
 Every release builds the installers (NSIS, for the current user, x64 and ARM64), installs, opens and removes the x64 one, attaches them as
 `RawBoy-Viewer-<tag>-<arch>-setup.exe`, and tells installed apps (`release.yml` calls `windows-release.yml`). Pull requests build none.
+When nothing in them changed since the last ones, those are attached instead, under their old names, and installed apps aren't told anything.
 
 To rebuild them for a tag: Actions → **Windows release** → Run workflow. Without "attach" it only builds them.
 To try a branch before it is merged: Actions → **Windows installer** → Run workflow on that branch; its installers are in the run.

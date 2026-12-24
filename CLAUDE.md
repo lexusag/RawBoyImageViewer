@@ -295,6 +295,8 @@ A mouse-first photo viewer and culling tool for macOS (Windows later, touch supp
   updates them); release secrets go to the steps that use them, never a job's `env`.
   On main only the quick jobs run; the Windows one only when its cache has to be made anew, the Mac ones never.
   Caches: 10 GB for the whole repository, so the Windows job's crates (gigabytes) are saved on main only and the installers' not at all.
+  A release builds the DMG and the Windows installers only when something they are made from changed, else it attaches the last ones under their old names
+  (`changes` in `release.yml`). That job lists what is left out: when a build starts to read a folder from that list, take it off.
   `rerun-lost-jobs.yml` starts jobs of `CI` and `Release` again that GitHub had no runner for (cancelled without a step): twice at once, then after 30, 60 and 120 minutes.
   GitHub tells it only of `CI`: `Release` is started with GitHub's token, so its last job (`lost`) dispatches it.
 - Real raw test files go in `.raw/` (git-ignored), as in RawBoy.

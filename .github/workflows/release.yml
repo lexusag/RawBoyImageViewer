@@ -2,6 +2,8 @@ name: Release
 
 # When a GitHub release is published (tag v<version>), build the app, sign & notarize the DMG (when MACOS_CERT_P12 is
 # set), and attach it to the release. Without MACOS_CERT_P12 the DMG falls back to ad-hoc signing (right-click › Open).
+# The DMG and the Windows installers are built only when something they are made from changed since the tag they were last built
+# for; otherwise that release's files are attached, under their old names. "force" builds them anyway.
 # Secrets: MACOS_CERT_P12, MACOS_CERT_PASSWORD, APPLE_NOTARY_KEY, APPLE_NOTARY_KEY_ID, APPLE_NOTARY_ISSUER_ID, and
 # (optional) SPARKLE_PRIVATE_KEY. See docs/releasing.md.
 on:
@@ -12,6 +14,10 @@ on:
       tag:
         description: Release tag to build and attach to (v0.2)
         required: true
+      force:
+        description: Build the DMG and the Windows installers even if unchanged
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -25,8 +31,106 @@ concurrency:
 # Secrets are given only to the steps that use them, never to the job: checkout, Homebrew, xcodebuild's package
 # resolution and Gradle's plugins run in these jobs too.
 jobs:
+  # Compares the tag with the one that the newest DMG, and the newest Windows installers, on another release were built for (it
+  # is in their names). Only paths that surely aren't in them are left out, so anything new counts as a change.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      dmg: ${{ steps.check.outputs.dmg }}
+      dmg_from: ${{ steps.check.outputs.dmg_from }}
+      dmg_files: ${{ steps.check.outputs.dmg_files }}
+      windows: ${{ steps.check.outputs.windows }}
+      windows_from: ${{ steps.check.outputs.windows_from }}
+      windows_files: ${{ steps.check.outputs.windows_files }}
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      FORCE: ${{ inputs.force }}
+      GH_TOKEN: ${{ github.token }}
+      # In neither. The _ALSO lists take back parts of it.
+      NOT_DESKTOP: >-
+        :!.github :!.gitignore :!docs :!branding :!tools :!android :!appcast.xml :!Package.swift
+        :!CLAUDE.md :!PLAN.md :!README.md
+      NOT_DMG: :!web :!windows :!Packages/Tests
+      DMG_ALSO: tools/release.sh tools/ci .github/workflows/release.yml
+      NOT_WINDOWS: >-
+        :!App :!Config :!Packages :!project.yml :!web/packages/viewer/test :!web/packages/viewer/story :!windows/contract
+      WINDOWS_ALSO: .github/workflows/windows-installer.yml .github/workflows/windows-release.yml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Check for changes
+        id: check
+        run: |
+          releases=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100")
+          echo "### Installers of $TAG" >> "$GITHUB_STEP_SUMMARY"
+          set_output() {  # set_output <key> <build | reuse | skip> <why> [<release> <files>]
+            { echo "$1=$2"; echo "$1_from=${4:-}"; echo "$1_files=${5:-}"; } >> "$GITHUB_OUTPUT"
+            echo "- $1: $2 ($3)" | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+          decide() {  # decide <key> <how many files> <their names> <paths that matter> <paths that matter though left out before>
+            local key=$1 count=$2 names=$3 paths=$4 also=$5 found from built files changed
+            [ "$FORCE" = true ] && { set_output "$key" build "forced"; return; }
+            if jq -e --arg tag "$TAG" --arg names "$names" 'any(.[] | select(.tag_name == $tag) | .assets[].name;
+                  test($names) and "v" + capture($names).version == $tag)' <<< "$releases" > /dev/null; then
+              set_output "$key" build "$TAG has its own already, so this is a rebuild"; return
+            fi
+            # <release> <tag its files were built for> <files>
+            found=$(jq -r --arg tag "$TAG" --arg names "$names" --argjson count "$count" '
+              first(.[] | select(.draft | not) | select(.tag_name != $tag)
+                | [.assets[] | select(.state == "uploaded") | .name | select(test($names))] as $files
+                | ([$files[] | "v" + capture($names).version] | unique) as $built
+                | select(($files | length) == $count and ($built | length) == 1)
+                | [.tag_name, $built[0]] + $files | join(" "))' <<< "$releases")
+            [ -n "$found" ] || { set_output "$key" build "no other release has any"; return; }
+            read -r from built files <<< "$found"
+            git fetch --quiet --depth 1 origin tag "$built" || { set_output "$key" build "no tag $built"; return; }
+            # shellcheck disable=SC2086
+            changed=$(git diff --name-only "$built" HEAD -- . $paths; git diff --name-only "$built" HEAD -- $also)
+            if [ -n "$changed" ]; then
+              echo "Changed since $built:"; echo "$changed"
+              set_output "$key" build "$(wc -l <<< "$changed") files changed since $built"
+            else
+              set_output "$key" reuse "nothing changed since $built" "$from" "$files"
+            fi
+          }
+          decide dmg 1 '^RawBoy-Viewer-(?<version>[0-9.]+)\.dmg$' "$NOT_DESKTOP $NOT_DMG" "$DMG_ALSO"
+          decide windows 2 '^RawBoy-Viewer-v(?<version>[0-9.]+)-(x64|arm64)-setup\.exe$' "$NOT_DESKTOP $NOT_WINDOWS" "$WINDOWS_ALSO"
+
+  # Unchanged ones: the files of the release that has them, under their old names. What installed apps are told about updates
+  # stays as it is, so they aren't offered the same app again.
+  reuse:
+    name: Reuse installers (unchanged ones only)
+    needs: changes
+    if: needs.changes.outputs.dmg == 'reuse' || needs.changes.outputs.windows == 'reuse'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      DMG_FROM: ${{ needs.changes.outputs.dmg_from }}
+      DMG_FILES: ${{ needs.changes.outputs.dmg_files }}
+      WINDOWS_FROM: ${{ needs.changes.outputs.windows_from }}
+      WINDOWS_FILES: ${{ needs.changes.outputs.windows_files }}
+    steps:
+      - name: Copy them
+        run: |
+          mkdir dist
+          for file in $DMG_FILES; do gh release download "$DMG_FROM" --pattern "$file" --dir dist; done
+          for file in $WINDOWS_FILES; do gh release download "$WINDOWS_FROM" --pattern "$file" --dir dist; done
+          gh release upload "$TAG" dist/* --clobber
+
   # The installers, x64 and ARM64. No Mac runner is needed for them.
   windows:
+    needs: changes
+    if: needs.changes.outputs.windows == 'build'
     uses: ./.github/workflows/windows-release.yml
     with:
       tag: ${{ github.event.release.tag_name || inputs.tag }}
@@ -34,6 +138,8 @@ jobs:
     secrets: inherit
 
   dmg:
+    needs: changes
+    if: needs.changes.outputs.dmg == 'build'
     # macos-26 and the newest Xcode, as CI and RawBoy Desktop.
     runs-on: macos-26
     timeout-minutes: 60
@@ -271,7 +377,7 @@ jobs:
   # others, so that it is over at once.
   lost:
     name: Ask for lost jobs to be started again
-    needs: [windows, dmg, apk, web]
+    needs: [changes, reuse, windows, dmg, apk, web]
     if: always() && needs.dmg.result != 'success' && needs.dmg.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 5
