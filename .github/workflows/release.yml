@@ -266,3 +266,19 @@ jobs:
           else
             gh release upload "$TAG" "$file"
           fi
+
+  # GitHub had no Mac for the DMG: rerun-lost-jobs.yml looks at this run once it is over and starts the job again. After all
+  # others, so that it is over at once.
+  lost:
+    name: Ask for lost jobs to be started again
+    needs: [windows, dmg, apk, web]
+    if: always() && needs.dmg.result != 'success' && needs.dmg.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run rerun-lost-jobs.yml --repo "$GITHUB_REPOSITORY" --ref "$DEFAULT_BRANCH" -f run="$GITHUB_RUN_ID"
