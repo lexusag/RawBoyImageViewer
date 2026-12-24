@@ -26,6 +26,11 @@ extension AppModel {
         viewer.isOpen && viewerIsKey ? [] : browser.selectedFolders
     }
 
+    /// Whether Send to RawBoy Packer has something to take among [ids]: a raw, or a selected folder.
+    func hasPackerTargets(_ ids: [String]) -> Bool {
+        ids.contains { PhotoFileType(fileName: $0) == .raw } || !packerFolders.isEmpty
+    }
+
     func perform(_ action: FileAction, _ ids: [String]? = nil) {
         var ids = ids ?? actionTargets
         // A collage wants several photos: from the viewer, which acts on one, take the browser's selection.

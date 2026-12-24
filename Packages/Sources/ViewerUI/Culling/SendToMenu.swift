@@ -48,9 +48,7 @@ struct EditorAndAutoMenu: View {
         if hasPhoto {
             Button("Send to \(app.viewer.model.editor.name)") { app.openInEditor(ids) }
         }
-        let hasRawsOrFolders =
-            ids.contains { PhotoFileType(fileName: $0) == .raw } || !app.packerFolders.isEmpty
-        if hasRawsOrFolders, ViewerHost.handOff.canSendToPacker {
+        if app.hasPackerTargets(ids), ViewerHost.handOff.canSendToPacker {
             Button("Send to RawBoy Packer") { app.perform(.sendToPacker, ids) }
         }
         if hasPhoto, ViewerHost.handOff.canSendToAuto {
