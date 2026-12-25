@@ -49,6 +49,12 @@ function append(map: Map<string, string[]>, key: string, name: string) {
   else map.set(key, [name]);
 }
 
+/**
+ * What RawBoy Video writes beside a take `NAME.rbraw`: sound, motion data and the summary. They are the take's
+ * companions, so they are copied, moved and renamed with it.
+ */
+const isTakeFile = (name: string) => /.\.(json|motion|wav)$/i.test(name);
+
 /** Groups a folder's file names into photos, in natural name order; other files are ignored. Names compare case-insensitively. */
 function group(names: readonly string[]): PhotoGroup[] {
   const photos = names.filter(isPhoto);
@@ -70,6 +76,9 @@ function group(names: readonly string[]): PhotoGroup[] {
     append(sidecars, key, name);
   }
 
+  const takeFiles = new Map<string, string[]>();
+  for (const name of names.filter(isTakeFile)) append(takeFiles, fold(stem(name)), name);
+
   const groups: PhotoGroup[] = [];
   for (const [key, files] of byStem) {
     const [first, ...others] = files.sort((a, b) => rank(a) - rank(b) || natural(a, b));
@@ -78,6 +87,7 @@ function group(names: readonly string[]): PhotoGroup[] {
     const split = rank(first) !== 0 && isJpeg(first);
     const mains = [first, ...(split ? others.filter(isJpeg) : [])];
     const companions = split ? others.filter((name) => !isJpeg(name)) : others;
+    if (files.some((name) => fold(name).endsWith('.rbraw'))) companions.push(...(takeFiles.get(key) ?? []).sort(byText));
     mains.forEach((main, i) => {
       // NAME.EXT.xmp goes with its own file; a bare NAME.xmp with the first photo.
       const own = (sidecar: string) => {

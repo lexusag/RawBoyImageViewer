@@ -49,6 +49,11 @@ public enum FolderScanner {
         try entries(in: folder).map(\.lastPathComponent).filter { $0.lowercased().hasSuffix(".xmp") }
     }
 
+    /// The names of the files beside [folder]'s raw video takes (see `PhotoGroups.isTakeFile`).
+    public static func takeFileNames(in folder: URL) throws -> [String] {
+        try entries(in: folder).map(\.lastPathComponent).filter(PhotoGroups.isTakeFile)
+    }
+
     /// [folder]'s visible subfolders (packages and the bin left out), by name.
     public static func subfolders(of folder: URL) -> [URL] {
         let urls =

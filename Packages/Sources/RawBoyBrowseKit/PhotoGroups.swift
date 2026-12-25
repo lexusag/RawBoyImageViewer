@@ -35,6 +35,13 @@ public enum PhotoGroups {
         return name[name.index(after: dot)...].lowercased() == "xmp"
     }
 
+    /// What RawBoy Video writes beside a take `NAME.rbraw`: sound, motion data and the summary. They are the take's
+    /// companions, so they are copied, moved and renamed with it.
+    public static func isTakeFile(_ name: String) -> Bool {
+        guard let dot = name.lastIndex(of: "."), dot != name.startIndex else { return false }
+        return ["json", "motion", "wav"].contains(name[name.index(after: dot)...].lowercased())
+    }
+
     /// Groups a folder's file names into photos, in natural name order; other files are ignored. Names compare
     /// case-insensitively.
     public static func group(_ names: [String]) -> [PhotoGroup] {
@@ -70,6 +77,11 @@ public enum PhotoGroups {
             guard let dot = name.lastIndex(of: ".") else { return false }
             return ["jpg", "jpeg"].contains(name[name.index(after: dot)...].lowercased())
         }
+        var takeFiles: [String: [String]] = [:]
+        for name in names where isTakeFile(name) {
+            takeFiles[stem(of: name).lowercased(), default: []].append(name)
+        }
+
         var groups: [PhotoGroup] = []
         for (key, files) in byStem {
             // The raw is the main file; a video (a Live Photo's clip) never is, when a picture shares its name.
@@ -84,6 +96,9 @@ public enum PhotoGroups {
                 let twins = companions.filter(isJpeg)
                 mains += twins
                 companions.removeAll(where: isJpeg)
+            }
+            if files.contains(where: PhotoFileType.isRawTake) {
+                companions += (takeFiles[key] ?? []).sorted()
             }
             for (i, main) in mains.enumerated() {
                 // NAME.EXT.xmp goes with its own file; a bare NAME.xmp with the first photo.

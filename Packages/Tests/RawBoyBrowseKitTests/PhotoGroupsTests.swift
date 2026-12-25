@@ -23,6 +23,15 @@ struct PhotoGroupsTests {
         #expect(groups[1].companions == ["IMG_1.AVI"])
     }
 
+    @Test func aRawTakeKeepsItsSoundMotionAndSummary() {
+        let groups = PhotoGroups.group([
+            "take.rbraw", "take.wav", "take.motion", "take.json", "other.wav", "IMG_1.json", "IMG_1.jpg",
+        ])
+        #expect(groups.map(\.main) == ["IMG_1.jpg", "take.rbraw"])
+        #expect(groups[0].companions == [])
+        #expect(groups[1].companions == ["take.json", "take.motion", "take.wav"])
+    }
+
     @Test func namesCompareCaseInsensitively() {
         let groups = PhotoGroups.group(["img_1.jpg", "IMG_1.ARW"])
         #expect(groups.count == 1)

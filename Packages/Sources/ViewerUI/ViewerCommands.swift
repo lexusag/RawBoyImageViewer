@@ -183,7 +183,7 @@ public struct ViewerPhotoCommands: Commands {
                 Button("Send to RawBoy Video") { app.perform(.sendToVideo) }
                     .disabled(
                         !ViewerHost.handOff.canSendToVideo
-                            || !app.actionTargets.contains { PhotoFileType(fileName: $0) == .video })
+                            || !app.hasVideoTargets(app.actionTargets))
                 Button("Send to RawBoy Packer") { app.perform(.sendToPacker) }
                     .disabled(
                         !ViewerHost.handOff.canSendToPacker

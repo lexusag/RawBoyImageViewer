@@ -12,7 +12,7 @@ struct PhotoFileTypeTests {
         #expect(PhotoFileType(fileName: name) == .display)
     }
 
-    @Test(arguments: ["a.mp4", "B.MOV", "c.m4v", "d.mkv"])
+    @Test(arguments: ["a.mp4", "B.MOV", "c.m4v", "d.mkv", "take.RBRAW"])
     func videos(_ name: String) {
         #expect(PhotoFileType(fileName: name) == .video)
     }

@@ -106,7 +106,12 @@ public final class AppModel {
     /// Opens the viewer on the browser's photos, in the browser's order, at [id].
     func openViewer(at id: String) {
         guard let folder = browser.folder, let photo = browser.visible.first(where: { $0.id == id }) else { return }
-        // Videos open in the default player: the viewer shows pictures only.
+        // Videos open in the default player: the viewer shows pictures only. No player takes a raw take: it goes
+        // to RawBoy Desktop's Video mode.
+        if PhotoFileType.isRawTake(id), ViewerHost.handOff.canSendToVideo {
+            sendToVideo([photo.url])
+            return
+        }
         if photo.isVideo {
             NSWorkspace.shared.open(photo.url)
             return

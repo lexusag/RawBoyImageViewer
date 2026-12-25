@@ -19,8 +19,16 @@ public enum PhotoFileType: Equatable, Sendable {
         "avif", "heic", "heif", "jpeg", "jpg", "jxl", "png", "tif", "tiff", "webp",
     ]
 
-    /// Common video containers, which AVFoundation can take a still from.
-    public static let videoExtensions: Set<String> = ["avi", "m4v", "mkv", "mov", "mp4", "mts", "m2ts", "webm"]
+    /// Common video containers, which AVFoundation can take a still from, and RawBoy Video's raw takes
+    /// (`take.rbraw`), which it can't: they show without one.
+    public static let videoExtensions: Set<String> = [
+        "avi", "m4v", "mkv", "mov", "mp4", "mts", "m2ts", "rbraw", "webm",
+    ]
+
+    /// Whether [fileName] is a raw video take of RawBoy Video.
+    public static func isRawTake(_ fileName: String) -> Bool {
+        fileName.lowercased().hasSuffix(".rbraw")
+    }
 
     /// The type of a file named [fileName], or nil when the viewer doesn't show it.
     public init?(fileName: String) {

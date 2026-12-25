@@ -17,6 +17,13 @@ test('a .jpg and a .jpeg of one name are two photos', () => {
   expect(PhotoGroups.group(['a.jpg', 'a.jpeg', 'a.cr2'])).toHaveLength(1);
 });
 
+test('a raw take keeps its sound, motion data and summary', () => {
+  const groups = PhotoGroups.group(['take.rbraw', 'take.wav', 'take.motion', 'take.json', 'other.wav', 'IMG_1.json', 'IMG_1.jpg']);
+  expect(groups.map((g) => g.main)).toEqual(['IMG_1.jpg', 'take.rbraw']);
+  expect(groups[0]!.companions).toEqual([]);
+  expect(groups[1]!.companions).toEqual(['take.json', 'take.motion', 'take.wav']);
+});
+
 test('a video is never main when a picture shares its name', () => {
   const groups = PhotoGroups.group(['IMG_1.AVI', 'IMG_1.HEIC', 'clip.mp4']);
   expect(groups.map((g) => g.main)).toEqual(['clip.mp4', 'IMG_1.HEIC']);

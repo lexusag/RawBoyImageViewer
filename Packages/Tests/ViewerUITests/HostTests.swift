@@ -121,6 +121,19 @@ struct HostTests {
         #expect(sent.values["videos"] as? [String] == ["b.mov", "c.MP4"])
     }
 
+    @Test func rawTakesAndFoldersGoToTheHostsVideoMode() async throws {
+        let sent = Memory()
+        let old = ViewerHost.handOff
+        ViewerHost.handOff = RecordingHandOff(sent: sent)
+        defer { ViewerHost.handOff = old }
+        let app = withStore(Memory()) { AppModel() }
+        app.sendToVideo(
+            ["/p/take.rbraw", "/p/a.jpg"].map { URL(fileURLWithPath: $0) },
+            folders: [URL(fileURLWithPath: "/p/VID_1")])
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(sent.values["videos"] as? [String] == ["VID_1", "take.rbraw"])
+    }
+
     @Test func onlyRawsAreSentToTheHostsPacker() async throws {
         let sent = Memory()
         let old = ViewerHost.handOff

@@ -21,7 +21,7 @@ const displayExtensions: ReadonlySet<string> = new Set([
   'avif', 'heic', 'heif', 'jpeg', 'jpg', 'jxl', 'png', 'tif', 'tiff', 'webp',
 ]);
 
-const videoExtensions: ReadonlySet<string> = new Set(['avi', 'm4v', 'mkv', 'mov', 'mp4', 'mts', 'm2ts', 'webm']);
+const videoExtensions: ReadonlySet<string> = new Set(['avi', 'm4v', 'mkv', 'mov', 'mp4', 'mts', 'm2ts', 'rbraw', 'webm']);
 
 export const PhotoFileType = {
   rawExtensions,
