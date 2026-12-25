@@ -240,7 +240,11 @@ final class BrowserModel {
             let files = try FolderScanner.photos(in: folder)
             let sidecars = (try? FolderScanner.sidecarNames(in: folder)) ?? []
             let byName = Dictionary(files.map { ($0.url.lastPathComponent, $0) }, uniquingKeysWith: { a, _ in a })
-            photos = PhotoGroups.group(files.map(\.url.lastPathComponent) + sidecars).compactMap { group in
+            var names = files.map(\.url.lastPathComponent) + sidecars
+            if names.contains(where: PhotoFileType.isRawTake) {
+                names += (try? FolderScanner.takeFileNames(in: folder)) ?? []
+            }
+            photos = PhotoGroups.group(names).compactMap { group in
                 guard let file = byName[group.main] else { return nil }
                 let known = knownDates[group.main]
                 let date = known.flatMap { $0.modified == file.modified && $0.size == file.size ? $0.date : nil }

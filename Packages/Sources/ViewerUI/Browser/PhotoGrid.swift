@@ -193,7 +193,9 @@ struct PhotoCell: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                 HStack(spacing: 3) {
                     if hasSidecar { Badge(text: "XMP") }
-                    if photo.isVideo { Badge(text: "VIDEO") }
+                    if photo.isVideo {
+                        Badge(text: PhotoFileType.isRawTake(photo.group.main) ? "RAW VIDEO" : "VIDEO")
+                    }
                     if photo.isRaw { Badge(text: photo.group.companions.isEmpty ? "RAW" : "RAW+") }
                 }
                 .padding(6)
@@ -390,6 +392,15 @@ struct FolderMenu: View {
                     app.sendBrowserSelectionToPacker()
                 } else {
                     app.sendToPacker([], folders: [url])
+                }
+            }
+        }
+        if ViewerHost.handOff.canSendToVideo {
+            Button("Send to RawBoy Video") {
+                if trash != nil, browser.selectedFolders.contains(url) {
+                    app.sendBrowserSelectionToVideo()
+                } else {
+                    app.sendToVideo([], folders: [url])
                 }
             }
         }

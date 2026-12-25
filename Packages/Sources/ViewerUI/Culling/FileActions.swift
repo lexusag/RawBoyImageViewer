@@ -31,21 +31,28 @@ extension AppModel {
         ids.contains { PhotoFileType(fileName: $0) == .raw } || !packerFolders.isEmpty
     }
 
+    /// Whether Send to RawBoy Video has something to take among [ids]: a video or raw take, or a selected folder.
+    func hasVideoTargets(_ ids: [String]) -> Bool {
+        ids.contains { PhotoFileType(fileName: $0) == .video } || !packerFolders.isEmpty
+    }
+
     func perform(_ action: FileAction, _ ids: [String]? = nil) {
         var ids = ids ?? actionTargets
         // A collage wants several photos: from the viewer, which acts on one, take the browser's selection.
         if action == .collage, ids.count < 2, browser.ratingTargets.count > 1 { ids = browser.ratingTargets }
         guard let folder = browser.folder else { return }
-        // Export and the Packer also take whole folders: the selected subfolders, with the photos in them.
+        // Export, Video and the Packer also take whole folders: the selected subfolders, with the photos in them.
         // Not from the viewer, which acts on its own photo only.
         let folders: [URL] =
             switch action {
             case .export: viewer.isOpen ? [] : browser.selectedFolders
-            case .sendToPacker: packerFolders
+            case .sendToPacker, .sendToVideo: packerFolders
             default: []
             }
         // With folders selected, only the selected photos go with them, not the one `ratingTargets` falls back to.
-        if action == .sendToPacker, !folders.isEmpty { ids = ids.filter(browser.selection.contains) }
+        if action == .sendToPacker || action == .sendToVideo, !folders.isEmpty {
+            ids = ids.filter(browser.selection.contains)
+        }
         guard !ids.isEmpty || !folders.isEmpty else { return }
         switch action {
         case .collage: showCollage(ids, folder)
@@ -55,7 +62,7 @@ extension AppModel {
         case .clipboard: copyToClipboard(ids, folder)
         case .share: share(ids, folder)
         case .sendToAuto(let how): sendToAuto(ids.map { folder.appendingPathComponent($0) }, as: how)
-        case .sendToVideo: sendToVideo(ids.map { folder.appendingPathComponent($0) })
+        case .sendToVideo: sendToVideo(ids.map { folder.appendingPathComponent($0) }, folders: folders)
         case .sendToPacker: sendToPacker(ids.map { folder.appendingPathComponent($0) }, folders: folders)
         case .sendTo(let path): send(ids.map { folder.appendingPathComponent($0) }, to: URL(fileURLWithPath: path))
         }
@@ -129,6 +136,13 @@ extension AppModel {
         guard let folder = browser.folder else { return }
         let ids = browser.ratingTargets.filter(browser.selection.contains)
         sendToPacker(ids.map { folder.appendingPathComponent($0) }, folders: browser.selectedFolders)
+    }
+
+    /// Send to RawBoy Video on the browser's selection: its videos and its folders (right-click a selected folder tile).
+    func sendBrowserSelectionToVideo() {
+        guard let folder = browser.folder else { return }
+        let ids = browser.ratingTargets.filter(browser.selection.contains)
+        sendToVideo(ids.map { folder.appendingPathComponent($0) }, folders: browser.selectedFolders)
     }
 
     /// Export… on the browser's selection: its photos and its folders (right-click a selected folder tile).
@@ -615,10 +629,12 @@ extension AppModel {
         }
     }
 
-    /// Adds the videos among [urls] to RawBoy Desktop's Video timeline, in the browser's order.
-    func sendToVideo(_ urls: [URL]) {
+    /// Adds the videos and raw takes among [urls], and [folders], to RawBoy Desktop's Video timeline, in the
+    /// browser's order. Folders go as they are: Video takes the videos and takes in them (and in their subfolders).
+    func sendToVideo(_ urls: [URL], folders: [URL] = []) {
         let videos = urls.filter { PhotoFileType(fileName: $0.lastPathComponent) == .video }
-        guard !videos.isEmpty else {
+        let all = folders + videos
+        guard !all.isEmpty else {
             say("No videos selected")
             return
         }
@@ -628,9 +644,19 @@ extension AppModel {
         }
         Task { @MainActor in
             do {
-                try await ViewerHost.handOff.sendToVideo(videos)
-                let what = videos.count == 1 ? videos[0].lastPathComponent : "\(videos.count) videos"
-                say("Sent \(what) to RawBoy Video")
+                try await ViewerHost.handOff.sendToVideo(all)
+                var parts: [String] = []
+                if folders.count == 1 {
+                    parts.append(folders[0].lastPathComponent)
+                } else if folders.count > 1 {
+                    parts.append("\(folders.count) folders")
+                }
+                if videos.count == 1 {
+                    parts.append(videos[0].lastPathComponent)
+                } else if videos.count > 1 {
+                    parts.append("\(videos.count) videos")
+                }
+                say("Sent \(parts.joined(separator: " and ")) to RawBoy Video")
             } catch {
                 say("Couldn't open RawBoy Desktop")
             }

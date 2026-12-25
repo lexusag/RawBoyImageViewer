@@ -9,7 +9,7 @@ test.each(['a.jpg', 'B.JPEG', 'c.heic', 'd.tif', 'e.png'])('display file: %s', (
   expect(PhotoFileType.of(name)).toBe('display');
 });
 
-test.each(['a.mp4', 'B.MOV', 'c.m4v', 'd.mkv'])('video: %s', (name) => {
+test.each(['a.mp4', 'B.MOV', 'c.m4v', 'd.mkv', 'take.RBRAW'])('video: %s', (name) => {
   expect(PhotoFileType.of(name)).toBe('video');
 });
 
